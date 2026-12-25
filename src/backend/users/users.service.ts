@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
 import { CreateUserDto } from './dto/create-user.dto';
+import { USER_SAFE_SELECT } from '../common/user-select';
 
 @Injectable()
 export class UsersService {
@@ -20,6 +21,13 @@ export class UsersService {
 
   async findById(id: string) {
     return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  async findSafeById(id: string) {
+    return this.prisma.user.findUnique({
+      where: { id },
+      select: USER_SAFE_SELECT,
+    });
   }
 
   async findAll(query?: PaginationQueryDto) {
@@ -50,14 +58,7 @@ export class UsersService {
         orderBy: query?.sortBy
           ? { [query.sortBy]: query.sortOrder || 'asc' }
           : { createdAt: 'desc' },
-        select: {
-          id: true,
-          email: true,
-          fullName: true,
-          role: true,
-          createdAt: true,
-          mustChangePassword: true,
-        },
+        select: USER_SAFE_SELECT,
       }),
       this.prisma.user.count({ where }),
     ]);
@@ -66,8 +67,14 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto) {
-    const { password, ...userData } = dto;
+    const { password, mustChangePassword: _ignored, ...userData } = dto;
     const email = userData.email.trim().toLowerCase();
+
+    if (!password) {
+      throw new BadRequestException(
+        'Hasło jest wymagane przy tworzeniu konta.',
+      );
+    }
 
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
@@ -78,22 +85,16 @@ export class UsersService {
       );
     }
 
-    const passwordHash = password ? await bcrypt.hash(password, 12) : null;
+    const passwordHash = await bcrypt.hash(password, 12);
 
     return this.prisma.user.create({
       data: {
         ...userData,
         email,
         passwordHash,
-      },
-      select: {
-        id: true,
-        email: true,
-        fullName: true,
-        role: true,
-        createdAt: true,
         mustChangePassword: true,
       },
+      select: USER_SAFE_SELECT,
     });
   }
 
@@ -118,13 +119,20 @@ export class UsersService {
       }
     }
 
-    return this.prisma.user.delete({ where: { id } });
+    return this.prisma.user.update({
+      where: { id },
+      data: {
+        deletedAt: new Date(),
+        tokenVersion: { increment: 1 },
+      },
+      select: { id: true },
+    });
   }
 
   async resetPassword(
     id: string,
-    temporaryPassword?: string,
-    mustChangePassword: boolean = true,
+    temporaryPassword: string,
+    _mustChangePassword: boolean = true,
     reqUser?: { id: string; role: string },
   ) {
     const user = await this.prisma.user.findUnique({ where: { id } });
@@ -136,21 +144,32 @@ export class UsersService {
       );
     }
 
-    const passwordHash = temporaryPassword
-      ? await bcrypt.hash(temporaryPassword, 12)
-      : null;
+    if (!temporaryPassword) {
+      throw new BadRequestException('Hasło tymczasowe jest wymagane.');
+    }
+
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
 
     return this.prisma.user.update({
       where: { id },
       data: {
         passwordHash,
-        mustChangePassword,
+        mustChangePassword: true,
+        tokenVersion: { increment: 1 },
       },
       select: {
         id: true,
         email: true,
         mustChangePassword: true,
       },
+    });
+  }
+
+  async bumpTokenVersion(id: string) {
+    return this.prisma.user.update({
+      where: { id },
+      data: { tokenVersion: { increment: 1 } },
+      select: { id: true, tokenVersion: true },
     });
   }
 }

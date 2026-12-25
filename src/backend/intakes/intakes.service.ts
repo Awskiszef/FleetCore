@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { extname } from 'path';
@@ -22,6 +23,7 @@ import {
   formatPlDate,
   formatPlDateTime,
 } from '../common/pdf/pdf-helpers';
+import { projectCustomerForRole } from '../common/pii';
 
 const ALLOWED_INTAKE_IMAGE_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_INTAKE_PHOTOS = 12;
@@ -165,7 +167,11 @@ export class IntakesService {
     };
   }
 
-  async findByRepairOrder(repairOrderId: string) {
+  async findByRepairOrder(
+    repairOrderId: string,
+    user?: { sub: string; role: string },
+  ) {
+    await this.assertMechanicOrderAccess(repairOrderId, user);
     const intake = await this.prisma.vehicleIntake.findUnique({
       where: { repairOrderId },
       include: {
@@ -184,7 +190,7 @@ export class IntakesService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: { sub: string; role: string }) {
     const intake = await this.prisma.vehicleIntake.findUnique({
       where: { id },
       include: {
@@ -201,11 +207,39 @@ export class IntakesService {
       throw new NotFoundException('Nie znaleziono protokołu przyjęcia.');
     }
 
+    await this.assertMechanicOrderAccess(intake.repairOrderId, user);
+
     const attachments = await this.getIntakeAttachments(intake.id);
     return {
       ...intake,
+      repairOrder: intake.repairOrder
+        ? {
+            ...intake.repairOrder,
+            customer: projectCustomerForRole(
+              intake.repairOrder.customer,
+              user?.role,
+            ),
+          }
+        : intake.repairOrder,
       attachments,
     };
+  }
+
+  private async assertMechanicOrderAccess(
+    repairOrderId: string,
+    user?: { sub: string; role: string },
+  ) {
+    if (user?.role !== 'MECHANIC') {
+      return;
+    }
+    const order = await this.prisma.repairOrder.findUnique({
+      where: { id: repairOrderId },
+    });
+    if (!order || order.assignedMechanicId !== user.sub) {
+      throw new ForbiddenException(
+        'Mechanik może przeglądać protokoły tylko przypisanych zleceń.',
+      );
+    }
   }
 
   private async readAttachmentDataUrl(
@@ -234,7 +268,9 @@ export class IntakesService {
     }
   }
 
-  async buildPdfBuffer(id: string): Promise<{ buffer: Buffer; shortId: string }> {
+  async buildPdfBuffer(
+    id: string,
+  ): Promise<{ buffer: Buffer; shortId: string }> {
     const intake = await this.findOne(id);
 
     let companySettings: Record<string, string> = {};
@@ -430,7 +466,9 @@ export class IntakesService {
                 { text: 'KLIENT', style: 'sectionLabel' },
                 {
                   text:
-                    customer?.companyName || customer?.fullName || 'Brak danych',
+                    customer?.companyName ||
+                    customer?.fullName ||
+                    'Brak danych',
                   bold: true,
                   fontSize: 10,
                 },

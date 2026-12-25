@@ -15,7 +15,7 @@ import { PrismaModule } from '../prisma/prisma.module';
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
         secret: configService.get<string>('JWT_SECRET'),
-        signOptions: { expiresIn: '7d' },
+        signOptions: { expiresIn: '8h' },
       }),
       inject: [ConfigService],
     }),
@@ -24,4 +24,4 @@ import { PrismaModule } from '../prisma/prisma.module';
   controllers: [AuthController],
   exports: [JwtModule],
 })
-export class AuthModule { }
+export class AuthModule {}

@@ -38,6 +38,7 @@ describe('AuthService', () => {
       role: 'ADMIN',
       mustChangePassword: false,
       passwordHash: 'secret-hash-123',
+      tokenVersion: 0,
     };
 
     const result = await service.login(mockUser);
@@ -53,5 +54,6 @@ describe('AuthService', () => {
     expect(decodedToken.email).toBe('test@test.com');
     expect(decodedToken.role).toBe('ADMIN');
     expect(decodedToken.mustChangePassword).toBe(false);
+    expect(decodedToken.tokenVersion).toBe(0);
   });
 });

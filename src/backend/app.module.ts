@@ -16,7 +16,8 @@ import { SettingsModule } from './settings/settings.module';
 import { FleetModule } from './fleet/fleet.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { SanitizeResponseInterceptor } from './common/sanitize-response.interceptor';
 import { JwtAuthGuard } from './auth/jwt.guard';
 import { RolesGuard } from './auth/roles.guard';
 import { SuppliersModule } from './suppliers/suppliers.module';
@@ -32,7 +33,8 @@ import { SearchModule } from './search/search.module';
       isGlobal: true,
       validationSchema: Joi.object({
         DATABASE_URL: Joi.string().required(),
-        JWT_SECRET: Joi.string().required(),
+        JWT_SECRET: Joi.string().min(32).required(),
+        SETTINGS_ENCRYPTION_KEY: Joi.string().min(32).required(),
       }),
     }),
     ThrottlerModule.forRoot([
@@ -74,6 +76,10 @@ import { SearchModule } from './search/search.module';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: SanitizeResponseInterceptor,
     },
   ],
 })

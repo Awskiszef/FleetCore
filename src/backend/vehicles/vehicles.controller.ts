@@ -9,6 +9,7 @@ import {
   HttpException,
   HttpStatus,
   Query,
+  Request,
 } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
 import { VehiclesService } from './vehicles.service';
@@ -18,6 +19,7 @@ import { VinDecoderService } from './vin-decoder.service';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import type { Request as ExpressRequest } from 'express';
 
 @Controller('vehicles')
 export class VehiclesController {
@@ -35,8 +37,11 @@ export class VehiclesController {
   }
 
   @Get()
-  async findAll(@Query() query: PaginationQueryDto) {
-    return await this.vehiclesService.findAll(query);
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return await this.vehiclesService.findAll(query, req.user);
   }
 
   @Get('vincario/balance')
@@ -81,8 +86,11 @@ export class VehiclesController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.vehiclesService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return this.vehiclesService.findOne(id, req.user);
   }
 
   @Patch(':id')

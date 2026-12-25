@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -17,8 +17,8 @@ export class AuthService {
       user.passwordHash &&
       (await bcrypt.compare(pass, user.passwordHash))
     ) {
-      const { passwordHash, ...result } = user;
-      return result;
+      const { passwordHash, tokenVersion, ...result } = user;
+      return { ...result, tokenVersion };
     }
     return null;
   }
@@ -29,8 +29,9 @@ export class AuthService {
       sub: user.id,
       role: user.role,
       mustChangePassword: user.mustChangePassword,
+      tokenVersion: user.tokenVersion ?? 0,
     };
-    const { passwordHash, ...userWithoutPassword } = user;
+    const { passwordHash, tokenVersion, ...userWithoutPassword } = user;
     return {
       access_token: this.jwtService.sign(payload),
       user: userWithoutPassword,

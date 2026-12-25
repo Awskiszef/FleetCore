@@ -9,7 +9,9 @@ import {
   HttpException,
   HttpStatus,
   Query,
+  Request,
 } from '@nestjs/common';
+import type { Request as ExpressRequest } from 'express';
 import { Roles } from '../auth/roles.decorator';
 import { CustomersService } from './customers.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -22,27 +24,40 @@ export class CustomersController {
 
   @Post()
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
-  async create(@Body() createCustomerDto: CreateCustomerDto) {
+  async create(
+    @Body() createCustomerDto: CreateCustomerDto,
+    @Request() req: ExpressRequest & { user?: { sub: string } },
+  ) {
     try {
-      return await this.customersService.create(createCustomerDto);
+      return await this.customersService.create(
+        createCustomerDto,
+        req.user?.sub,
+      );
     } catch (error) {
       throw error;
     }
   }
 
   @Get()
-  async findAll(@Query() query: PaginationQueryDto) {
-    return await this.customersService.findAll(query);
+  async findAll(
+    @Query() query: PaginationQueryDto,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return await this.customersService.findAll(query, req.user);
   }
 
   @Get('fetch-nip/:nip')
+  @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async fetchNip(@Param('nip') nip: string) {
     return this.customersService.fetchNip(nip);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.customersService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return this.customersService.findOne(id, req.user);
   }
 
   @Patch(':id')
@@ -50,9 +65,14 @@ export class CustomersController {
   async update(
     @Param('id') id: string,
     @Body() updateCustomerDto: UpdateCustomerDto,
+    @Request() req: ExpressRequest & { user?: { sub: string } },
   ) {
     try {
-      return await this.customersService.update(id, updateCustomerDto);
+      return await this.customersService.update(
+        id,
+        updateCustomerDto,
+        req.user?.sub,
+      );
     } catch (error) {
       throw error;
     }
@@ -60,9 +80,12 @@ export class CustomersController {
 
   @Delete(':id')
   @Roles('OWNER', 'ADMIN')
-  async remove(@Param('id') id: string) {
+  async remove(
+    @Param('id') id: string,
+    @Request() req: ExpressRequest & { user?: { sub: string } },
+  ) {
     try {
-      return await this.customersService.remove(id);
+      return await this.customersService.remove(id, req.user?.sub);
     } catch (error: any) {
       if (error.code === 'P2003') {
         throw new HttpException(

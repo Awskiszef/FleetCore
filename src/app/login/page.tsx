@@ -22,6 +22,7 @@ export default function LoginPage() {
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
@@ -29,7 +30,7 @@ export default function LoginPage() {
       if (res.ok) {
         const data = await res.json();
         toast.success(`Witaj, ${data.user.fullName}!`);
-        login(data.access_token, data.user);
+        login(data.user);
       } else {
         toast.error("Nieprawidłowy e-mail lub hasło.");
       }

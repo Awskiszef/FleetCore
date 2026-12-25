@@ -16,6 +16,10 @@ describe('AuthController', () => {
   let authService: any;
   let usersService: any;
   let prismaService: any;
+  const mockRes = {
+    cookie: jest.fn(),
+    clearCookie: jest.fn(),
+  };
 
   beforeEach(async () => {
     authService = {
@@ -25,6 +29,7 @@ describe('AuthController', () => {
     usersService = {
       findByEmail: jest.fn(),
       findById: jest.fn(),
+      findSafeById: jest.fn(),
     };
     prismaService = {
       user: {
@@ -48,22 +53,31 @@ describe('AuthController', () => {
     jest.clearAllMocks();
   });
 
-  it('Odrzuca logowanie bez emaila lub hasła', async () => {
-    await expect(controller.login({ email: 'a@b.pl' })).rejects.toThrow(
-      UnauthorizedException,
-    );
+  it('Odrzuca logowanie bez poprawnych danych', async () => {
+    authService.validateUser.mockResolvedValue(null);
+    await expect(
+      controller.login({ email: 'a@b.pl', password: 'x' }, mockRes as any),
+    ).rejects.toThrow(UnauthorizedException);
   });
 
   it('Normalizuje adres e-mail podczas logowania', async () => {
     const mockUser = { id: 'u-1', email: 'admin@test.pl' };
     authService.validateUser.mockResolvedValue(mockUser);
+    authService.login.mockResolvedValue({
+      access_token: 'fake-token',
+      user: mockUser,
+    });
 
-    await controller.login({ email: '  Admin@Test.PL ', password: 'secret' });
+    await controller.login(
+      { email: '  Admin@Test.PL ', password: 'secret' },
+      mockRes as any,
+    );
 
     expect(authService.validateUser).toHaveBeenCalledWith(
       'admin@test.pl',
       'secret',
     );
+    expect(mockRes.cookie).toHaveBeenCalled();
   });
 
   it('Zmiana hasła zwraca nowy token i usuwa flagę mustChangePassword', async () => {
@@ -71,11 +85,13 @@ describe('AuthController', () => {
       id: 'user-1',
       passwordHash: 'hash',
       mustChangePassword: true,
+      tokenVersion: 0,
     };
     usersService.findById.mockResolvedValue(mockUser);
     prismaService.user.update.mockResolvedValue({
       ...mockUser,
       mustChangePassword: false,
+      tokenVersion: 1,
     });
 
     (bcrypt.compare as jest.Mock).mockResolvedValue(true);
@@ -88,16 +104,22 @@ describe('AuthController', () => {
 
     const result = await controller.changePassword(
       { user: { sub: 'user-1' } } as any,
-      { oldPassword: 'old', newPassword: 'new' },
+      { oldPassword: 'old-password-1', newPassword: 'new-password-12' },
+      mockRes as any,
     );
 
     expect(prismaService.user.update).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      data: { passwordHash: 'newHash', mustChangePassword: false },
+      data: {
+        passwordHash: 'newHash',
+        mustChangePassword: false,
+        tokenVersion: { increment: 1 },
+      },
     });
     expect(authService.login).toHaveBeenCalledWith({
       ...mockUser,
       mustChangePassword: false,
+      tokenVersion: 1,
     });
     expect(result).toEqual({
       message: 'Hasło zmienione pomyślnie',

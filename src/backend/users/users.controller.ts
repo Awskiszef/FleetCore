@@ -13,6 +13,7 @@ import type { Request as ExpressRequest } from 'express';
 import { UsersService } from './users.service';
 import { Roles } from '../auth/roles.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @Controller('users')
@@ -41,13 +42,13 @@ export class UsersController {
   @Roles('OWNER', 'ADMIN')
   async resetPassword(
     @Param('id') id: string,
-    @Body() body: { temporaryPassword?: string; mustChangePassword?: boolean },
+    @Body() body: ResetPasswordDto,
     @Request() req: ExpressRequest & { user?: any },
   ) {
     return this.usersService.resetPassword(
       id,
       body.temporaryPassword,
-      body.mustChangePassword,
+      true,
       req.user,
     );
   }

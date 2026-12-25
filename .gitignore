@@ -34,6 +34,9 @@ uploads/
 backups/
 baza_atlashc.sql
 
+# Nginx Proxy Manager runtime data (private keys, SQLite DB, certs)
+nginx/
+
 # Logs
 logs/
 *.log

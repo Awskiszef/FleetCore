@@ -917,9 +917,8 @@ function AttachmentPreview({ id, alt, isImage }: { id: string; alt: string; isIm
     let objectUrl: string;
     const fetchContent = async () => {
       try {
-        const token = localStorage.getItem('token');
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/attachments/${id}/content`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include',
         });
         if (res.ok) {
           const blob = await res.blob();

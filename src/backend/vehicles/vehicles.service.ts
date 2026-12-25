@@ -1,8 +1,13 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
+import { projectCustomerForRole } from '../common/pii';
 
 @Injectable()
 export class VehiclesService {
@@ -12,7 +17,10 @@ export class VehiclesService {
     return this.prisma.vehicle.create({ data });
   }
 
-  async findAll(query?: PaginationQueryDto) {
+  async findAll(
+    query?: PaginationQueryDto,
+    user?: { sub: string; role: string },
+  ) {
     const page = query?.page || 1;
     const limit = query?.limit || 20;
     const skip = (page - 1) * limit;
@@ -31,6 +39,11 @@ export class VehiclesService {
     }
 
     const where: Prisma.VehicleWhereInput = {};
+    if (user?.role === 'MECHANIC') {
+      where.repairOrders = {
+        some: { assignedMechanicId: user.sub, deletedAt: null },
+      };
+    }
     if (query?.search) {
       where.OR = [
         { licensePlate: { contains: query.search, mode: 'insensitive' } },
@@ -53,17 +66,42 @@ export class VehiclesService {
       this.prisma.vehicle.count({ where }),
     ]);
 
-    return createPaginatedResponse(data, total, page, limit);
+    return createPaginatedResponse(
+      data.map((vehicle) => ({
+        ...vehicle,
+        customer: projectCustomerForRole(vehicle.customer, user?.role),
+      })),
+      total,
+      page,
+      limit,
+    );
   }
 
-  async findOne(id: string) {
-    return this.prisma.vehicle.findUnique({
+  async findOne(id: string, user?: { sub: string; role: string }) {
+    const vehicle = await this.prisma.vehicle.findUnique({
       where: { id },
       include: {
         customer: true,
         repairOrders: true,
       },
     });
+    if (!vehicle) {
+      return null;
+    }
+    if (user?.role === 'MECHANIC') {
+      const assignedOrders = vehicle.repairOrders.filter(
+        (order) => order.assignedMechanicId === user.sub,
+      );
+      if (assignedOrders.length === 0) {
+        throw new NotFoundException('Nie znaleziono pojazdu.');
+      }
+      return {
+        ...vehicle,
+        customer: projectCustomerForRole(vehicle.customer, user.role),
+        repairOrders: assignedOrders,
+      };
+    }
+    return vehicle;
   }
 
   async update(id: string, data: Prisma.VehicleUpdateInput) {

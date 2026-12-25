@@ -62,8 +62,29 @@ describe('AttachmentsController & AttachmentsService', () => {
     };
 
     await expect(
-      controller.download('invalid-id', mockRes as any),
+      controller.download('invalid-id', mockRes as any, {
+        user: { role: 'OWNER', sub: 'u1' },
+      }),
     ).rejects.toThrow(HttpException);
+  });
+
+  it('blokuje mechanikowi pobranie załącznika klienta', async () => {
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      id: 'att-1',
+      entityType: AttachmentEntityType.CUSTOMER,
+      entityId: 'cust-1',
+      originalFileName: 'dowod.jpg',
+      storedFileName: 'customer_cust-1.jpg',
+      mimeType: 'image/jpeg',
+      size: 10,
+      createdAt: new Date(),
+    });
+
+    await expect(
+      controller.download('att-1', { set: jest.fn() } as any, {
+        user: { role: 'MECHANIC', sub: 'mech-1' },
+      }),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('blokuje bezpośrednie dodawanie załączników VEHICLE_INTAKE po utworzeniu protokołu', async () => {

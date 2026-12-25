@@ -2,6 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import * as http from 'http';
 import next from 'next';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -14,6 +16,27 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
+  app.use(cookieParser());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      hsts: dev
+        ? false
+        : { maxAge: 15552000, includeSubDomains: true, preload: false },
+    }),
+  );
 
   let corsOrigins: string | string[] = `http://localhost:${port}`;
   if (process.env.CORS_ORIGINS) {
@@ -37,9 +60,7 @@ async function bootstrap() {
 
   await app.init();
 
-  const expressApp = app
-    .getHttpAdapter()
-    .getInstance() as (
+  const expressApp = app.getHttpAdapter().getInstance() as (
     req: http.IncomingMessage,
     res: http.ServerResponse,
   ) => void;

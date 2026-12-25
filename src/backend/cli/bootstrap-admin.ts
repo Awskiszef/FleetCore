@@ -12,18 +12,45 @@ const rl = readline.createInterface({
 const question = (query: string): Promise<string> =>
   new Promise((resolve) => rl.question(query, resolve));
 
+async function readPasswordFromStdin(): Promise<string> {
+  if (process.env.ADMIN_PASSWORD) {
+    return process.env.ADMIN_PASSWORD;
+  }
+  if (!process.stdin.isTTY) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks).toString('utf8').trim();
+  }
+  return question('Wpisz hasło administratora: ');
+}
+
 async function bootstrap() {
   const app = await NestFactory.createApplicationContext(AppModule);
   const prismaService = app.get(PrismaService);
 
   try {
+    if (process.argv[3]) {
+      console.error(
+        'Hasło nie może być przekazywane jako argument CLI. Użyj zmiennej ADMIN_PASSWORD albo wpisz je na stdin.',
+      );
+      process.exit(1);
+    }
+
     const email =
-      process.argv[2] || (await question('Wpisz email administratora: '));
-    const password =
-      process.argv[3] || (await question('Wpisz hasło administratora: '));
+      process.env.ADMIN_EMAIL ||
+      process.argv[2] ||
+      (await question('Wpisz email administratora: '));
+    const password = await readPasswordFromStdin();
 
     if (!email || !password) {
       console.error('Email i hasło są wymagane.');
+      process.exit(1);
+    }
+
+    if (password.length < 12) {
+      console.error('Hasło administratora musi mieć co najmniej 12 znaków.');
       process.exit(1);
     }
 
@@ -35,7 +62,7 @@ async function bootstrap() {
       process.exit(1);
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
     await prismaService.user.create({
       data: {
         email,
