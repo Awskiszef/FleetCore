@@ -7,147 +7,139 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { downloadAuthenticatedFile } from "@/lib/download-auth-file";
 
-export default function InvoicesPage() {
-  type InvoiceRow = {
-    infaktInvoice: {
-      id: string | number;
-      number?: string;
-      invoice_date?: string;
-      client_company_name?: string;
-      gross_price: number;
-      status?: string;
-    };
-    repairOrder: { id: string };
+interface InvoiceRow {
+  infaktInvoice: {
+    id: number;
+    number?: string;
+    invoice_date: string;
+    client_company_name?: string;
+    gross_price: number;
+    status: string;
   };
+  repairOrder: {
+    id: string;
+  };
+}
+
+export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [currentDate, setCurrentDate] = useState(new Date());
-
-  const fetchInvoices = async () => {
-    setIsLoading(true);
-    try {
-      const year = currentDate.getFullYear();
-      const month = currentDate.getMonth() + 1; // 1-12
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/repair-orders/invoices/list?year=${year}&month=${month}`);
-      if (res.ok) {
-        const data = await res.json();
-        setInvoices(data);
-      } else {
-        setInvoices([]);
-        const err = await res.json().catch(() => ({}));
-        toast.error(
-          err?.message || "Nie udało się pobrać faktur z inFakt.",
-          { id: "invoices-fetch-error" },
-        );
-      }
-    } catch (error) {
-      console.error("Failed to fetch invoices", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [currentDate, setCurrentDate] = useState(() => new Date());
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchInvoices());
+    let active = true;
+    const loadInvoices = async () => {
+      try {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth() + 1;
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL || "/api"}/repair-orders/invoices/list?year=${year}&month=${month}`,
+        );
+        if (!active) return;
+        if (res.ok) {
+          const data = (await res.json()) as InvoiceRow[];
+          setInvoices(data);
+        } else {
+          setInvoices([]);
+          const err = await res.json().catch(() => ({}));
+          toast.error(
+            err?.message || "Nie udało się pobrać faktur z inFakt.",
+            { id: "invoices-fetch-error" },
+          );
+        }
+      } catch (error) {
+        console.error("Failed to fetch invoices", error);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadInvoices();
+    return () => {
+      active = false;
+    };
   }, [currentDate]);
 
   const handleDownloadInvoice = async (orderId: string) => {
     setDownloadingId(orderId);
-
-    toast.info("Pobieranie faktury...", {
-      id: "download-invoice",
-    });
-
+    toast.info("Pobieranie faktury z inFakt...", { id: "dl-inv" });
     try {
       await downloadAuthenticatedFile(
         `${process.env.NEXT_PUBLIC_API_URL || "/api"}/repair-orders/${orderId}/invoice-pdf`,
         `Faktura_${orderId.substring(0, 8)}.pdf`,
       );
-
-      toast.success("Faktura została pobrana.", {
-        id: "download-invoice",
-      });
+      toast.success("Faktura została pobrana.", { id: "dl-inv" });
     } catch (error) {
-      console.error("Invoice download failed:", error);
-
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Nie udało się pobrać faktury.",
-        {
-          id: "download-invoice",
-        },
-      );
+      toast.error(error instanceof Error ? error.message : "Błąd pobierania pliku PDF.", { id: "dl-inv" });
     } finally {
       setDownloadingId(null);
     }
   };
 
-  const nextMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+  const handlePrevMonth = () => {
+    setIsLoading(true);
+    setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
   };
 
-  const prevMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+  const handleNextMonth = () => {
+    setIsLoading(true);
+    setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
   };
 
-  const formatMonth = (date: Date) => {
-    return date.toLocaleString('pl-PL', { month: 'long', year: 'numeric' });
-  };
+  const monthNames = [
+    "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
+    "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"
+  ];
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'draft':
-        return <span className="bg-zinc-800 text-zinc-400 px-3 py-1 rounded-full text-xs font-medium border border-zinc-700">Szkic</span>;
+      case 'paid':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Opłacona</span>;
       case 'printed':
       case 'sent':
-        return <span className="bg-amber-500/10 text-amber-400 px-3 py-1 rounded-full text-xs font-medium border border-amber-500/20">Wystawiona</span>;
-      case 'paid':
-        return <span className="bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full text-xs font-medium border border-emerald-500/20">Opłacona</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">Wystawiona</span>;
+      case 'draft':
       default:
-        return <span className="bg-zinc-800 text-zinc-400 px-3 py-1 rounded-full text-xs font-medium border border-zinc-700">{status}</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">Szkic</span>;
     }
   };
 
   return (
     <div className="flex flex-col gap-8 p-6 md:p-10 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
-
-      {/* Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-5">
-          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-900 to-blue-900 border-2 border-indigo-500/50 flex items-center justify-center text-indigo-400 shadow-lg shadow-indigo-500/20">
-            <Receipt className="h-8 w-8" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-blue-600">
-              Faktury
-            </h1>
-            <p className="text-zinc-500 mt-1 flex items-center gap-2 text-sm">
-              <FileText className="w-4 h-4" /> Zestawienie faktur wygenerowanych przez aplikację
-            </p>
-          </div>
+        <div>
+          <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-600 flex items-center gap-3">
+            <Receipt className="w-10 h-10 text-indigo-500" />
+            Faktury
+          </h1>
+          <p className="text-zinc-400 mt-2 text-lg">Przeglądaj faktury wystawione bezpośrednio przez warsztat (integracja inFakt).</p>
         </div>
 
-        {/* Month Selector */}
-        <div className="flex items-center gap-3 bg-zinc-900/80 p-1.5 rounded-full border border-zinc-800">
-          <Button onClick={prevMonth} variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-zinc-800 text-zinc-400">
-            <ChevronLeft className="h-4 w-4" />
+        <div className="flex items-center gap-4 bg-zinc-900/80 border border-zinc-800 rounded-full p-1.5 shadow-inner">
+          <Button variant="ghost" size="icon" onClick={handlePrevMonth} className="rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800">
+            <ChevronLeft className="h-5 w-5" />
           </Button>
-          <div className="w-40 text-center font-medium text-zinc-200 capitalize">
-            {formatMonth(currentDate)}
-          </div>
-          <Button onClick={nextMonth} variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-zinc-800 text-zinc-400">
-            <ChevronRight className="h-4 w-4" />
+          <span className="font-bold text-zinc-100 min-w-[140px] text-center">
+            {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
+          </span>
+          <Button variant="ghost" size="icon" onClick={handleNextMonth} className="rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800">
+            <ChevronRight className="h-5 w-5" />
           </Button>
         </div>
       </div>
 
       <GlassCard className="p-0 overflow-hidden">
+        <div className="p-6 border-b border-zinc-800/80 flex items-center justify-between bg-zinc-900/20">
+          <h2 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
+            <FileText className="w-5 h-5 text-indigo-500" /> Lista dokumentów
+          </h2>
+          <div className="text-sm text-zinc-400">Znaleziono: <span className="font-bold text-zinc-200">{invoices.length}</span></div>
+        </div>
+
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="text-xs text-zinc-400 bg-zinc-900/50 uppercase border-b border-zinc-800/50">
-              <tr>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-zinc-800/80 text-zinc-400 text-xs uppercase tracking-wider bg-zinc-950/40">
                 <th className="px-6 py-4 font-medium">Numer / Data</th>
                 <th className="px-6 py-4 font-medium">Klient</th>
                 <th className="px-6 py-4 font-medium text-right">Kwota Brutto</th>
@@ -194,7 +186,7 @@ export default function InvoicesPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-center">
-                        {getStatusBadge(inv.status || "draft")}
+                        {getStatusBadge(inv.status)}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Button

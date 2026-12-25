@@ -21,48 +21,43 @@ export default function AuditLogsPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchLogs = async () => {
+  useEffect(() => {
     if (!isAdminOrOwner) {
-      setIsLoading(false);
       return;
     }
-    setIsLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "25",
-      });
-      if (search.trim()) params.set("search", search.trim());
-      if (entityFilter) params.set("entity", entityFilter);
+    let active = true;
+    const t = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "25",
+        });
+        if (search.trim()) params.set("search", search.trim());
+        if (entityFilter) params.set("entity", entityFilter);
 
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "/api"}/audit-logs?${params.toString()}`,
-      );
-      if (res.ok) {
-        const data = await res.json();
-        setLogs(data.data || []);
-        setTotalPages(data.totalPages || 1);
-      } else {
-        toast.error("Nie udało się pobrać dziennika audytu.");
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL || "/api"}/audit-logs?${params.toString()}`,
+        );
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setLogs(data.data || []);
+          setTotalPages(data.totalPages || 1);
+        } else {
+          toast.error("Nie udało się pobrać dziennika audytu.");
+        }
+      } catch {
+        if (active) toast.error("Błąd połączenia z serwerem.");
+      } finally {
+        if (active) setIsLoading(false);
       }
-    } catch {
-      toast.error("Błąd połączenia z serwerem.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    }, search ? 250 : 0);
 
-  useEffect(() => {
-    void Promise.resolve().then(() => fetchLogs());
-  }, [page, entityFilter, isAdminOrOwner]);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (page === 1) fetchLogs();
-      else setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [search]);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [page, entityFilter, search, isAdminOrOwner]);
 
   if (!isAdminOrOwner) {
     return (

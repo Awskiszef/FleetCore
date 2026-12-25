@@ -85,6 +85,33 @@ export default function FleetVehicleProfilePage() {
     notes: ""
   });
 
+  useEffect(() => {
+    let active = true;
+    const loadVehicle = async () => {
+      try {
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL || "/api"}/fleet/${vehicleId}`,
+        );
+        if (!active) return;
+        if (response.ok) {
+          const data = await response.json();
+          setVehicle(data);
+        } else {
+          toast.error("Nie znaleziono pojazdu");
+          router.push("/fleet");
+        }
+      } catch {
+        if (active) toast.error("Błąd połączenia");
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadVehicle();
+    return () => {
+      active = false;
+    };
+  }, [vehicleId, router]);
+
   const fetchVehicle = async () => {
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/fleet/${vehicleId}`);
@@ -95,16 +122,12 @@ export default function FleetVehicleProfilePage() {
         toast.error("Nie znaleziono pojazdu");
         router.push("/fleet");
       }
-    } catch (e) {
+    } catch {
       toast.error("Błąd połączenia");
     } finally {
       setIsLoading(false);
     }
   };
-
-  useEffect(() => {
-    void Promise.resolve().then(() => fetchVehicle());
-  }, [vehicleId]);
 
   const handleAddLog = async (e: React.FormEvent) => {
     e.preventDefault();

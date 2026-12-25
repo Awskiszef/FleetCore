@@ -19,7 +19,11 @@ async function readPasswordFromStdin(): Promise<string> {
   if (!process.stdin.isTTY) {
     const chunks: Buffer[] = [];
     for await (const chunk of process.stdin) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      chunks.push(
+        Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(typeof chunk === 'string' ? chunk : new Uint8Array()),
+      );
     }
     return Buffer.concat(chunks).toString('utf8').trim();
   }
@@ -78,6 +82,7 @@ async function bootstrap() {
     );
   } catch (error) {
     console.error('Wystąpił błąd:', error);
+    process.exitCode = 1;
   } finally {
     rl.close();
     await app.close();

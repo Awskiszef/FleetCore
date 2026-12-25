@@ -9,6 +9,22 @@ a projekt stosuje [Semantic Versioning](https://semver.org/lang/pl/).
 
 ### Added
 - Nowe logo FleetCore: favicon i ikona aplikacji, jasny lockup w PDF kosztorysów i protokołów przyjęcia oraz w e-mailach, ciemny lockup w sidebarze, logowaniu i zmianie hasła.
+- Jawny endpoint odpinania nieistniejącej faktury (`DELETE /api/repair-orders/:id/invoice-link`) dostępny wyłącznie po potwierdzonym `HTTP 404` z inFakt.
+- Migracja `prisma/migrations/20261225220000_appointment_unique_order/migration.sql` dodająca częściowy indeks unikalny `Appointment_repairOrderId_active_idx` zabezpieczający przed podwójną konwersją wizyty na zlecenie.
+- Rozszerzone testy współbieżności, blokad faktur, kosztorysów, bezpieczeństwa zagnieżdżonych relacji (`passwordHash`), dekodera VIN/CEPiK oraz pełne E2E (`test/app.e2e-spec.ts`, `test/rbac.e2e-spec.ts`).
+
+### Changed
+- Utwardzono proces edycji i zamykania zleceń (`RepairOrdersService` + `/orders/[id]`): blokady wierszy `FOR UPDATE`, atomowe rozliczanie stanów magazynowych `Part`, dozwolone przejścia statusów (z etapem `READY`) oraz wysyłanie wyłącznie zmienionych pól dozwolonych dla roli (m.in. `MECHANIC`).
+- Rozszerzono formularz kosztorysów (`/orders/[id]/estimates`) o stronicowane pobieranie magazynu (`limit=100` w pętli), wyszukiwarkę części oraz jawną sygnalizację błędów pobierania.
+- Przebudowano `scripts/backup.sh` i `scripts/restore.sh`: użycie ustawień bazy z kontenera/środowiska, katalog roboczy z weryfikacją sum `gzip`/`tar`/odszyfrowania przed publikacją, backup i odtwarzanie wolumenu `/app/uploads` oraz przerywanie przy błędach SQL (`ON_ERROR_STOP=1`).
+- Dostosowano `npm run bootstrap:admin` do działania także w produkcyjnym obrazie Dockera (`dist/cli/bootstrap-admin.js`), poprawiono kody wyjścia `prisma/add-constraints.js`, zaktualizowano `docs/SETUP.md` oraz pipeline CI (`.github/workflows/ci.yml`).
+
+### Fixed
+- **Brak utraty powiązania z fakturą przy awarii inFakt:** `GET /api/repair-orders/:id/invoice-check` jest operacją tylko do odczytu i zachowuje lokalne powiązanie przy `HTTP 5xx`/timeoutach; dodano blokadę `PENDING:<uuid>` w bazie chroniącą przed duplikacją faktur przy równoczesnym wystawianiu.
+- **Spójność kosztorysów brutto/netto i ochrona zamkniętych zleceń:** `EstimatesService.convertToOrder` przelicza robociznę brutto zgodnie z `totalGross`, blokuje zmiany kosztorysu po zamknięciu zlecenia, a edycja opisu zlecenia nie nadpisuje kwoty zaakceptowanego kosztorysu.
+- **Wyciek `passwordHash` w relacjach zagnieżdżonych i miękkie usuwanie:** ograniczono pola `assignedMechanic` i `history.user` do `USER_PUBLIC_SELECT`, wymuszono filtrowanie `deletedAt: null` dla zagnieżdżonych relacji w `PrismaService`/serwisach oraz zablokowano usuwanie klientów/pojazdów z aktywnymi powiązaniami.
+- **Konwersja wizyt i czyszczenie pól w terminarzu:** zabezpieczono konwersję wizyt w transakcji i weryfikacją relacji klient–pojazd, a formularz `/calendar` wysyła `null` przy czyszczeniu opcjonalnych pól.
+- **Jakość kodu i testy E2E:** rozwiązano problem ładowania ESM `fontkit`/`pdfmake` w testach E2E Jest, wyeliminowano wszystkie błędy `tsc` i ESLint na backendzie oraz frontendzie.
 
 ## [2.0.0] - 2026-12-25
 

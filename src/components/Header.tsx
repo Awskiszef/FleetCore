@@ -70,7 +70,6 @@ export function Header({ onMenuClick }: HeaderProps) {
     if (!isSearchOpen) return;
     const trimmed = query.trim();
     if (trimmed.length < 2) {
-      void Promise.resolve().then(() => setResults(EMPTY_RESULTS));
       return;
     }
 
@@ -93,6 +92,9 @@ export function Header({ onMenuClick }: HeaderProps) {
     return () => clearTimeout(timeout);
   }, [query, isSearchOpen]);
 
+  const effectiveResults =
+    query.trim().length < 2 ? EMPTY_RESULTS : results;
+
   const navigate = (href: string) => {
     setIsSearchOpen(false);
     setQuery("");
@@ -101,12 +103,12 @@ export function Header({ onMenuClick }: HeaderProps) {
   };
 
   const totalFound =
-    results.customers.length +
-    results.vehicles.length +
-    results.orders.length +
-    results.parts.length +
-    results.suppliers.length +
-    results.appointments.length;
+    effectiveResults.customers.length +
+    effectiveResults.vehicles.length +
+    effectiveResults.orders.length +
+    effectiveResults.parts.length +
+    effectiveResults.suppliers.length +
+    effectiveResults.appointments.length;
 
   return (
     <>
@@ -197,13 +199,13 @@ export function Header({ onMenuClick }: HeaderProps) {
               </div>
             ) : (
               <>
-                {results.customers.length > 0 && (
+                {effectiveResults.customers.length > 0 && (
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 flex items-center gap-1.5">
                       <Users className="h-3.5 w-3.5" /> Klienci
                     </div>
                     <div className="space-y-1">
-                      {results.customers.map((c) => (
+                      {effectiveResults.customers.map((c) => (
                         <button
                           key={c.id}
                           onClick={() => navigate(`/customers/${c.id}`)}
@@ -221,13 +223,13 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </div>
                 )}
 
-                {results.vehicles.length > 0 && (
+                {effectiveResults.vehicles.length > 0 && (
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 flex items-center gap-1.5">
                       <Car className="h-3.5 w-3.5" /> Pojazdy
                     </div>
                     <div className="space-y-1">
-                      {results.vehicles.map((v) => (
+                      {effectiveResults.vehicles.map((v) => (
                         <button
                           key={v.id}
                           onClick={() => navigate(`/vehicles/${v.id}`)}
@@ -245,13 +247,13 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </div>
                 )}
 
-                {results.orders.length > 0 && (
+                {effectiveResults.orders.length > 0 && (
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 flex items-center gap-1.5">
                       <Wrench className="h-3.5 w-3.5" /> Zlecenia naprawy
                     </div>
                     <div className="space-y-1">
-                      {results.orders.map((o) => (
+                      {effectiveResults.orders.map((o) => (
                         <button
                           key={o.id}
                           onClick={() => navigate(`/orders/${o.id}`)}
@@ -270,13 +272,13 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </div>
                 )}
 
-                {results.parts.length > 0 && (
+                {effectiveResults.parts.length > 0 && (
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 flex items-center gap-1.5">
                       <Package className="h-3.5 w-3.5" /> Części w magazynie
                     </div>
                     <div className="space-y-1">
-                      {results.parts.map((p) => (
+                      {effectiveResults.parts.map((p) => (
                         <button
                           key={p.id}
                           onClick={() =>
@@ -296,13 +298,13 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </div>
                 )}
 
-                {results.suppliers.length > 0 && (
+                {effectiveResults.suppliers.length > 0 && (
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 flex items-center gap-1.5">
                       <Truck className="h-3.5 w-3.5" /> Dostawcy
                     </div>
                     <div className="space-y-1">
-                      {results.suppliers.map((s) => (
+                      {effectiveResults.suppliers.map((s) => (
                         <button
                           key={s.id}
                           onClick={() =>
@@ -322,13 +324,13 @@ export function Header({ onMenuClick }: HeaderProps) {
                   </div>
                 )}
 
-                {results.appointments.length > 0 && (
+                {effectiveResults.appointments.length > 0 && (
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 flex items-center gap-1.5">
                       <CalendarDays className="h-3.5 w-3.5" /> Wizyty w terminarzu
                     </div>
                     <div className="space-y-1">
-                      {results.appointments.map((a) => (
+                      {effectiveResults.appointments.map((a) => (
                         <button
                           key={a.id}
                           onClick={() => navigate("/calendar")}

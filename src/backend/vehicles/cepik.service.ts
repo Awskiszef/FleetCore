@@ -91,7 +91,13 @@ export class CepikService {
   ): CepikVehicleSpecs {
     const str = (key: string): string | undefined => {
       const val = attrs[key];
-      if (val === null || val === undefined) return undefined;
+      if (
+        typeof val !== 'string' &&
+        typeof val !== 'number' &&
+        typeof val !== 'boolean'
+      ) {
+        return undefined;
+      }
       const trimmed = stringifyUnknown(val).trim();
       return trimmed && trimmed !== '-' ? trimmed : undefined;
     };

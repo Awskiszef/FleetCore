@@ -34,7 +34,7 @@ if (process.env.NODE_ENV === "production") {
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  allowedDevOrigins: ['192.168.1.52', '127.0.0.1'],
+  allowedDevOrigins: ["192.168.1.52", "127.0.0.1"],
   async headers() {
     return [
       {

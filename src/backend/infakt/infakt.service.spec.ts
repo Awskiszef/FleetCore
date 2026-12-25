@@ -157,23 +157,31 @@ describe('InfaktService (stawki VAT, zwolnienie zw i ryczałt)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('checkInvoiceExists zwraca exists przy HTTP 200', async () => {
-    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200 });
-    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe('exists');
-  });
+  it('rozróżnia potwierdzone 404 (not_found) od błędu 503 (unavailable) przy sprawdzaniu faktury', async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+    });
+    expect(await service.verifyInvoiceStatus('12345')).toEqual({
+      status: 'exists',
+      httpStatus: 200,
+    });
 
-  it('checkInvoiceExists zwraca not_found tylko przy HTTP 404', async () => {
-    fetchSpy.mockResolvedValueOnce({ ok: false, status: 404 });
-    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe(
-      'not_found',
-    );
-  });
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+    });
+    expect(await service.verifyInvoiceStatus('12345')).toEqual({
+      status: 'not_found',
+      httpStatus: 404,
+    });
 
-  it('checkInvoiceExists zwraca error przy 5xx i błędach sieci', async () => {
-    fetchSpy.mockResolvedValueOnce({ ok: false, status: 503 });
-    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe('error');
-
-    fetchSpy.mockRejectedValueOnce(new Error('network'));
-    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe('error');
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+    });
+    const unavailableRes = await service.verifyInvoiceStatus('12345');
+    expect(unavailableRes.status).toBe('unavailable');
+    expect(unavailableRes.httpStatus).toBe(503);
   });
 });

@@ -153,14 +153,74 @@ export default function InventoryPage() {
   };
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchParts());
-  }, [searchParams]);
+    let active = true;
+    const loadParts = async () => {
+      try {
+        const page = Number(searchParams.get("page")) || 1;
+        const search = searchParams.get("search") || "";
+        const [partsRes, suppRes, lowRes] = await Promise.all([
+          apiClient.getParts({ page, limit: 20, search }),
+          apiClient.getSuppliers({ limit: 100 }),
+          fetch(`${baseUrl}/parts/low-stock`),
+        ]);
+        if (!active) return;
+        setParts(partsRes.data);
+        setPagination({
+          page: partsRes.page,
+          limit: partsRes.limit,
+          totalPages: partsRes.totalPages,
+        });
+        setSuppliers(suppRes.data);
+        if (lowRes.ok) {
+          setLowStockParts(await lowRes.json());
+        }
+      } catch {
+        if (active) {
+          toast.error("Nie udało się pobrać danych magazynu.");
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadParts();
+    return () => {
+      active = false;
+    };
+  }, [searchParams, baseUrl]);
 
   useEffect(() => {
-    if (activeTab === "history") {
-      void Promise.resolve().then(() => fetchTransactions());
-    }
-  }, [activeTab, txPage, txTypeFilter]);
+    if (activeTab !== "history") return;
+    let active = true;
+    const loadTransactions = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setIsTxLoading(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(txPage),
+          limit: "20",
+        });
+        if (txTypeFilter) params.set("type", txTypeFilter);
+        const res = await fetch(`${baseUrl}/parts/transactions?${params.toString()}`);
+        if (!active) return;
+        if (res.ok) {
+          const payload = await res.json();
+          setTransactions(payload.data || []);
+          setTxTotalPages(payload.totalPages || 1);
+        }
+      } catch {
+        if (active) {
+          toast.error("Nie udało się pobrać historii ruchów.");
+        }
+      } finally {
+        if (active) setIsTxLoading(false);
+      }
+    };
+    void loadTransactions();
+    return () => {
+      active = false;
+    };
+  }, [activeTab, txPage, txTypeFilter, baseUrl]);
 
   const handleSearchChange = (val: string) => {
     setSearchTerm(val);

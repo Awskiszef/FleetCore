@@ -3,19 +3,20 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
   Logger,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, RepairOrderStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
 import { USER_PUBLIC_SELECT } from '../common/user-select';
 import { omitInvoiceForMechanic, projectCustomerForRole } from '../common/pii';
 import { escapeHtml } from '../common/html-escape';
 import { toInputJson } from '../common/prisma-json';
-import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
-import { UpdateRepairOrderDto } from './dto/update-repair-order.dto';
 
 const TRANSITIONS: Record<RepairOrderStatus, RepairOrderStatus[]> = {
   NEW: ['WAITING', 'DIAGNOSING', 'CANCELLED'],
@@ -28,6 +29,9 @@ const TRANSITIONS: Record<RepairOrderStatus, RepairOrderStatus[]> = {
   CANCELLED: [],
 };
 
+const roundMoney = (val: number): number =>
+  Math.round((val + Number.EPSILON) * 100) / 100;
+
 @Injectable()
 export class RepairOrdersService {
   private readonly logger = new Logger(RepairOrdersService.name);
@@ -36,6 +40,23 @@ export class RepairOrdersService {
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
   ) {}
+
+  private async lockRepairOrderRow(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<void> {
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
+    }
+  }
+
+  private async findOrderInTx(tx: Prisma.TransactionClient, id: string) {
+    const repo = tx.repairOrder ?? this.prisma.repairOrder;
+    return repo.findUnique({
+      where: { id },
+      include: { customer: true, vehicle: true, parts: true },
+    });
+  }
 
   async create(data: CreateRepairOrderDto, userId?: string) {
     const order = await this.prisma.repairOrder.create({ data });
@@ -95,6 +116,7 @@ export class RepairOrdersService {
         include: {
           vehicle: true,
           customer: true,
+          assignedMechanic: { select: USER_PUBLIC_SELECT },
           parts: { include: { part: true } },
         },
         skip,
@@ -122,6 +144,7 @@ export class RepairOrdersService {
       include: {
         vehicle: true,
         customer: true,
+        assignedMechanic: { select: USER_PUBLIC_SELECT },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -135,6 +158,11 @@ export class RepairOrdersService {
         customer: true,
         assignedMechanic: { select: USER_PUBLIC_SELECT },
         parts: { include: { part: true } },
+        estimates: {
+          where: { deletedAt: null },
+          include: { items: { orderBy: { createdAt: 'asc' } } },
+          orderBy: { createdAt: 'desc' },
+        },
         history: {
           include: { user: { select: USER_PUBLIC_SELECT } },
           orderBy: { createdAt: 'desc' },
@@ -152,56 +180,52 @@ export class RepairOrdersService {
 
   async update(
     id: string,
-    data: UpdateRepairOrderDto & {
-      invoiceId?: string | null;
-      invoiceUrl?: string | null;
-      inventoryFinalizedAt?: Date;
-      completedAt?: Date;
-    },
+    data: Prisma.RepairOrderUncheckedUpdateInput,
     userId?: string,
     userRole?: string,
   ) {
-    const existingOrder = await this.prisma.repairOrder.findUnique({
-      where: { id },
-      include: { customer: true, vehicle: true, parts: true },
-    });
-    if (!existingOrder) throw new NotFoundException('Zlecenie nie znalezione');
-
-    if (userRole === 'MECHANIC') {
-      if (existingOrder.assignedMechanicId !== userId) {
-        throw new ForbiddenException(
-          'Mechanik może edytować tylko swoje zlecenia.',
-        );
-      }
-      const allowedKeys = ['status', 'diagnosis', 'mechanicNotes'];
-      const invalidKeys = Object.keys(data).filter(
-        (k) => !allowedKeys.includes(k),
-      );
-      if (invalidKeys.length > 0) {
-        throw new ForbiddenException(
-          'Mechanik nie ma uprawnień do edycji tych pól.',
-        );
-      }
-    }
-
-    const isFrozen =
-      existingOrder.status === 'COMPLETED' ||
-      existingOrder.status === 'DELIVERED';
-
-    if (isFrozen) {
-      const allowedKeys = ['status', 'invoiceId', 'invoiceUrl'];
-      const attemptToChangeFrozenData = Object.keys(data).some(
-        (k) => !allowedKeys.includes(k),
-      );
-      if (attemptToChangeFrozenData) {
-        throw new ForbiddenException(
-          'Zlecenie jest zamrożone (zakończone). Edycja zablokowana.',
-        );
-      }
-    }
-
     const txResult = await this.prisma.$transaction(async (tx) => {
-      const finalData = { ...data };
+      await this.lockRepairOrderRow(tx, id);
+      const existingOrder = await this.findOrderInTx(tx, id);
+      if (!existingOrder) {
+        throw new NotFoundException('Zlecenie nie znalezione');
+      }
+
+      if (userRole === 'MECHANIC') {
+        if (existingOrder.assignedMechanicId !== userId) {
+          throw new ForbiddenException(
+            'Mechanik może edytować tylko swoje zlecenia.',
+          );
+        }
+        const allowedKeys = ['status', 'diagnosis', 'mechanicNotes'];
+        const invalidKeys = Object.keys(data).filter(
+          (k) => !allowedKeys.includes(k),
+        );
+        if (invalidKeys.length > 0) {
+          throw new ForbiddenException(
+            'Mechanik nie ma uprawnień do edycji tych pól.',
+          );
+        }
+      }
+
+      const isFrozen =
+        existingOrder.status === 'COMPLETED' ||
+        existingOrder.status === 'DELIVERED' ||
+        existingOrder.status === 'CANCELLED';
+
+      if (isFrozen) {
+        const allowedKeys = ['status', 'invoiceId', 'invoiceUrl'];
+        const attemptToChangeFrozenData = Object.keys(data).some(
+          (k) => !allowedKeys.includes(k),
+        );
+        if (attemptToChangeFrozenData) {
+          throw new ForbiddenException(
+            'Zlecenie jest zamrożone (zakończone lub anulowane). Edycja zablokowana.',
+          );
+        }
+      }
+
+      const finalData: Record<string, any> = { ...data };
       let notifyStatusChanged: RepairOrderStatus | null = null;
       let notifyCustomerData: {
         email: string | null;
@@ -212,9 +236,17 @@ export class RepairOrdersService {
         finalCost: number | null;
       } | null = null;
 
-      // State machine logic
+      // State machine logic under row lock
+      if (
+        finalData.status === 'COMPLETED' &&
+        (existingOrder.status === 'COMPLETED' ||
+          existingOrder.status === 'DELIVERED')
+      ) {
+        throw new ConflictException('Zlecenie zostało już zakończone.');
+      }
+
       if (finalData.status && finalData.status !== existingOrder.status) {
-        const newStatus = finalData.status;
+        const newStatus = finalData.status as RepairOrderStatus;
 
         if (!TRANSITIONS[existingOrder.status].includes(newStatus)) {
           throw new BadRequestException(
@@ -242,21 +274,34 @@ export class RepairOrdersService {
           }
         }
 
-        // Handle COMPLETED: finalize inventory
+        // Handle COMPLETED: finalize inventory strictly once under lock
         if (newStatus === 'COMPLETED') {
-          const claimed = await tx.repairOrder.updateMany({
-            where: { id, inventoryFinalizedAt: null },
-            data: { inventoryFinalizedAt: new Date() },
-          });
-          if (claimed.count === 1) {
+          if (!existingOrder.inventoryFinalizedAt) {
             for (const p of existingOrder.parts) {
-              await tx.part.update({
-                where: { id: p.partId },
-                data: {
-                  quantity: { decrement: p.quantity },
-                  reservedQuantity: { decrement: p.quantity },
-                },
-              });
+              if (typeof tx.$executeRaw === 'function') {
+                const updatedRows = await tx.$executeRaw`
+                  UPDATE "Part"
+                  SET "quantity" = "quantity" - ${p.quantity},
+                      "reservedQuantity" = "reservedQuantity" - ${p.quantity}
+                  WHERE id = ${p.partId}
+                    AND "quantity" >= ${p.quantity}
+                    AND "reservedQuantity" >= ${p.quantity}
+                `;
+                if (updatedRows === 0) {
+                  throw new BadRequestException(
+                    'Niespójność stanu magazynowego przy rozliczaniu zarezerwowanych części.',
+                  );
+                }
+              } else {
+                await tx.part.update({
+                  where: { id: p.partId },
+                  data: {
+                    quantity: { decrement: p.quantity },
+                    reservedQuantity: { decrement: p.quantity },
+                  },
+                });
+              }
+
               await tx.inventoryTransaction.create({
                 data: {
                   partId: p.partId,
@@ -276,26 +321,60 @@ export class RepairOrdersService {
         notifyStatusChanged = newStatus;
       }
 
-      // Recalculate cost inside the transaction if laborCost or marginPercentage changed
-      if (
-        finalData.laborCost !== undefined ||
+      // Recalculate finalCost ONLY when laborCost or marginPercentage actually changed
+      // AND caller didn't explicitly set a custom finalCost override.
+      const prevLabor =
+        existingOrder.laborCost !== null &&
+        existingOrder.laborCost !== undefined
+          ? Number(existingOrder.laborCost)
+          : null;
+      const nextLabor =
+        finalData.laborCost !== undefined
+          ? finalData.laborCost !== null
+            ? Number(finalData.laborCost)
+            : null
+          : prevLabor;
+      const laborChanged =
+        finalData.laborCost !== undefined && nextLabor !== prevLabor;
+
+      const prevMargin =
+        existingOrder.marginPercentage !== null &&
+        existingOrder.marginPercentage !== undefined
+          ? Number(existingOrder.marginPercentage)
+          : null;
+      const nextMargin =
         finalData.marginPercentage !== undefined
-      ) {
+          ? finalData.marginPercentage !== null
+            ? Number(finalData.marginPercentage)
+            : null
+          : prevMargin;
+      const marginChanged =
+        finalData.marginPercentage !== undefined && nextMargin !== prevMargin;
+
+      const prevFinal =
+        existingOrder.finalCost !== null &&
+        existingOrder.finalCost !== undefined
+          ? Number(existingOrder.finalCost)
+          : null;
+      const nextFinal =
+        finalData.finalCost !== undefined
+          ? finalData.finalCost !== null
+            ? Number(finalData.finalCost)
+            : null
+          : prevFinal;
+      const finalExplicitlyChanged =
+        finalData.finalCost !== undefined && nextFinal !== prevFinal;
+
+      if ((laborChanged || marginChanged) && !finalExplicitlyChanged) {
         const partsCost = existingOrder.parts.reduce(
           (sum, p) => sum + Number(p.priceAtUsage) * p.quantity,
           0,
         );
-        const labor = Number(
-          finalData.laborCost ?? existingOrder.laborCost ?? 0,
+        const labor = Number(nextLabor ?? 0);
+        const margin = Number(nextMargin ?? 0);
+        finalData.finalCost = new Prisma.Decimal(
+          roundMoney(labor + partsCost * (1 + margin / 100)),
         );
-        const margin = Number(
-          finalData.marginPercentage ?? existingOrder.marginPercentage ?? 0,
-        );
-
-        const newFinal = new Prisma.Decimal(
-          labor + partsCost * (1 + margin / 100),
-        );
-        finalData.finalCost = Number(newFinal);
       }
 
       // Update Order
@@ -307,6 +386,15 @@ export class RepairOrdersService {
           vehicle: true,
           assignedMechanic: { select: USER_PUBLIC_SELECT },
           parts: { include: { part: true } },
+          estimates: {
+            where: { deletedAt: null },
+            include: { items: { orderBy: { createdAt: 'asc' } } },
+            orderBy: { createdAt: 'desc' },
+          },
+          history: {
+            include: { user: { select: USER_PUBLIC_SELECT } },
+            orderBy: { createdAt: 'desc' },
+          },
         },
       });
 
@@ -383,7 +471,7 @@ export class RepairOrdersService {
   private projectOrderForRole<
     T extends {
       customer?: Parameters<typeof projectCustomerForRole>[0];
-    } & Record<string, unknown>,
+    },
   >(order: T, role?: string): T {
     const projected = {
       ...order,
@@ -393,20 +481,17 @@ export class RepairOrdersService {
   }
 
   async remove(id: string) {
-    const existing = await this.prisma.repairOrder.findUnique({
-      where: { id },
-      include: { parts: true },
-    });
-    if (!existing) throw new NotFoundException();
-
-    if (existing.status === 'COMPLETED' || existing.status === 'DELIVERED') {
-      throw new ForbiddenException(
-        'Zakończone zlecenie nie może zostać usunięte.',
-      );
-    }
-
-    // Unreserve parts if it is not cancelled
     await this.prisma.$transaction(async (tx) => {
+      await this.lockRepairOrderRow(tx, id);
+      const existing = await this.findOrderInTx(tx, id);
+      if (!existing) throw new NotFoundException();
+
+      if (existing.status === 'COMPLETED' || existing.status === 'DELIVERED') {
+        throw new ForbiddenException(
+          'Zakończone zlecenie nie może zostać usunięte.',
+        );
+      }
+
       if (existing.status !== 'CANCELLED') {
         for (const p of existing.parts) {
           await tx.part.update({
@@ -446,43 +531,43 @@ export class RepairOrdersService {
       );
     }
 
-    const order = await this.prisma.repairOrder.findUnique({
-      where: { id: orderId },
-    });
-    if (!order) throw new NotFoundException('Zlecenie nie znalezione');
-
-    if (userRole === 'MECHANIC' && order.assignedMechanicId !== userId) {
-      throw new ForbiddenException(
-        'Mechanik może rezerwować części tylko do swoich zleceń.',
-      );
-    }
-
-    if (
-      order.status === 'COMPLETED' ||
-      order.status === 'DELIVERED' ||
-      order.status === 'CANCELLED'
-    ) {
-      throw new ForbiddenException(
-        'Zlecenie jest zamrożone (lub anulowane), nie można dodać części.',
-      );
-    }
-
-    const existing = await this.prisma.repairOrderPart.findUnique({
-      where: {
-        repairOrderId_partId: { repairOrderId: orderId, partId: partId },
-      },
-    });
-    if (existing) {
-      throw new BadRequestException(
-        'Ta część jest już przypisana do tego zlecenia. Usuń ją i dodaj ponownie z inną ilością.',
-      );
-    }
-
-    const part = await this.prisma.part.findUnique({ where: { id: partId } });
-    if (!part) throw new NotFoundException('Część nie znaleziona');
-
     await this.prisma.$transaction(async (tx) => {
-      // Race-condition free reservation
+      await this.lockRepairOrderRow(tx, orderId);
+      const order = await this.findOrderInTx(tx, orderId);
+      if (!order) throw new NotFoundException('Zlecenie nie znalezione');
+
+      if (userRole === 'MECHANIC' && order.assignedMechanicId !== userId) {
+        throw new ForbiddenException(
+          'Mechanik może rezerwować części tylko do swoich zleceń.',
+        );
+      }
+
+      if (
+        order.status === 'COMPLETED' ||
+        order.status === 'DELIVERED' ||
+        order.status === 'CANCELLED'
+      ) {
+        throw new ForbiddenException(
+          'Zlecenie jest zamrożone (lub anulowane), nie można dodać części.',
+        );
+      }
+
+      const linkRepo = tx.repairOrderPart ?? this.prisma.repairOrderPart;
+      const existing = await linkRepo.findUnique({
+        where: {
+          repairOrderId_partId: { repairOrderId: orderId, partId: partId },
+        },
+      });
+      if (existing) {
+        throw new BadRequestException(
+          'Ta część jest już przypisana do tego zlecenia. Usuń ją i dodaj ponownie z inną ilością.',
+        );
+      }
+
+      const partRepo = tx.part ?? this.prisma.part;
+      const part = await partRepo.findUnique({ where: { id: partId } });
+      if (!part) throw new NotFoundException('Część nie znaleziona');
+
       const updateResult = await tx.$executeRaw`
         UPDATE "Part" 
         SET "reservedQuantity" = "reservedQuantity" + ${quantity} 
@@ -516,9 +601,10 @@ export class RepairOrdersService {
           priceAtUsage: part.unitPrice,
         },
       });
+
+      await this.recalculateCostInTx(tx, orderId);
     });
 
-    await this.recalculateCost(orderId);
     return true;
   }
 
@@ -528,39 +614,34 @@ export class RepairOrdersService {
     userId?: string,
     userRole?: string,
   ) {
-    const order = await this.prisma.repairOrder.findUnique({
-      where: { id: orderId },
-    });
-    if (!order) throw new NotFoundException('Zlecenie nie znalezione');
-
-    if (userRole === 'MECHANIC' && order.assignedMechanicId !== userId) {
-      throw new ForbiddenException(
-        'Mechanik może usuwać części tylko ze swoich zleceń.',
-      );
-    }
-
-    if (
-      order.status === 'COMPLETED' ||
-      order.status === 'DELIVERED' ||
-      order.status === 'CANCELLED'
-    ) {
-      throw new ForbiddenException(
-        'Zlecenie jest zamrożone (lub anulowane), nie można usuwać części.',
-      );
-    }
-
     await this.prisma.$transaction(async (tx) => {
-      const link = await tx.repairOrderPart.findUnique({
+      await this.lockRepairOrderRow(tx, orderId);
+      const order = await this.findOrderInTx(tx, orderId);
+      if (!order) throw new NotFoundException('Zlecenie nie znalezione');
+
+      if (userRole === 'MECHANIC' && order.assignedMechanicId !== userId) {
+        throw new ForbiddenException(
+          'Mechanik może usuwać części tylko ze swoich zleceń.',
+        );
+      }
+
+      if (
+        order.status === 'COMPLETED' ||
+        order.status === 'DELIVERED' ||
+        order.status === 'CANCELLED'
+      ) {
+        throw new ForbiddenException(
+          'Zlecenie jest zamrożone (lub anulowane), nie można usuwać części.',
+        );
+      }
+
+      const linkRepo = tx.repairOrderPart ?? this.prisma.repairOrderPart;
+      const link = await linkRepo.findUnique({
         where: {
           repairOrderId_partId: { repairOrderId: orderId, partId: partId },
         },
       });
       if (!link) return;
-
-      const deleted = await tx.repairOrderPart.deleteMany({
-        where: { id: link.id },
-      });
-      if (deleted.count !== 1) return;
 
       await tx.part.update({
         where: { id: partId },
@@ -576,18 +657,43 @@ export class RepairOrdersService {
           notes: 'Anulowanie rezerwacji z zlecenia',
         },
       });
+      await tx.repairOrderPart.delete({
+        where: { id: link.id },
+      });
+
+      await this.recalculateCostInTx(tx, orderId);
     });
 
-    await this.recalculateCost(orderId);
     return true;
   }
 
-  private async recalculateCost(orderId: string) {
-    const order = await this.prisma.repairOrder.findUnique({
+  private async recalculateCostInTx(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const orderRepo = tx.repairOrder ?? this.prisma.repairOrder;
+    const order = await orderRepo.findUnique({
       where: { id: orderId },
       include: { parts: true },
     });
-    if (!order) return;
+    if (!order || typeof tx.repairOrder?.update !== 'function') return;
+
+    // Oddzielamy pozycje zaakceptowanego kosztorysu od rezerwacji magazynowych:
+    // jeśli istnieje aktywny zaakceptowany kosztorys, rezerwacja/zdjęcie części
+    // magazynowych nie nadpisuje wyliczonego kosztu końcowego z wyceny.
+    if (tx.estimate && typeof tx.estimate.findFirst === 'function') {
+      const acceptedEstimate = await tx.estimate.findFirst({
+        where: {
+          repairOrderId: orderId,
+          status: 'ACCEPTED',
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (acceptedEstimate) {
+        return;
+      }
+    }
 
     if (order.laborCost != null || order.marginPercentage != null) {
       const partsCost = order.parts.reduce(
@@ -598,14 +704,155 @@ export class RepairOrdersService {
       const margin = Number(order.marginPercentage || 0);
 
       const newFinal = new Prisma.Decimal(
-        labor + partsCost * (1 + margin / 100),
+        roundMoney(labor + partsCost * (1 + margin / 100)),
       );
 
-      await this.prisma.repairOrder.update({
+      await tx.repairOrder.update({
         where: { id: orderId },
         data: { finalCost: newFinal },
       });
     }
+  }
+
+  async acquireInvoiceLock(
+    orderId: string,
+    expectedInvoiceId: string | null,
+  ): Promise<string> {
+    const pendingToken = `PENDING:${randomUUID()}`;
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockRepairOrderRow(tx, orderId);
+      const order = await tx.repairOrder.findUnique({
+        where: { id: orderId },
+        select: { id: true, invoiceId: true },
+      });
+      if (!order) {
+        throw new NotFoundException('Nie znaleziono zlecenia');
+      }
+      if (order.invoiceId?.startsWith('PENDING:')) {
+        throw new ConflictException(
+          'Wystawianie faktury dla tego zlecenia jest już w toku.',
+        );
+      }
+      if (order.invoiceId !== expectedInvoiceId) {
+        throw new ConflictException(
+          'Faktura dla tego zlecenia została już wystawiona.',
+        );
+      }
+
+      const claimed = await tx.repairOrder.updateMany({
+        where: {
+          id: orderId,
+          invoiceId: expectedInvoiceId,
+        },
+        data: { invoiceId: pendingToken },
+      });
+      if (claimed.count === 0) {
+        throw new ConflictException(
+          'Wystawianie faktury dla tego zlecenia jest już w toku.',
+        );
+      }
+    });
+
+    return pendingToken;
+  }
+
+  async finalizeInvoiceClaim(
+    orderId: string,
+    pendingToken: string,
+    invoiceId: string,
+    invoiceUrl: string,
+    userId?: string,
+  ) {
+    const updatedOrder = await this.prisma.$transaction(async (tx) => {
+      await tx.repairOrder.updateMany({
+        where: { id: orderId, invoiceId: pendingToken },
+        data: { invoiceId, invoiceUrl },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'GENERATE_INVOICE',
+          entity: 'RepairOrder',
+          entityId: orderId,
+          userId: userId,
+          newValues: toInputJson({ invoiceId }),
+        },
+      });
+
+      return tx.repairOrder.findUnique({
+        where: { id: orderId },
+        include: {
+          vehicle: true,
+          customer: true,
+          assignedMechanic: { select: USER_PUBLIC_SELECT },
+          parts: { include: { part: true } },
+          estimates: {
+            where: { deletedAt: null },
+            include: { items: { orderBy: { createdAt: 'asc' } } },
+            orderBy: { createdAt: 'desc' },
+          },
+          history: {
+            include: { user: { select: USER_PUBLIC_SELECT } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+      });
+    });
+
+    return updatedOrder;
+  }
+
+  async releaseInvoiceClaim(
+    orderId: string,
+    pendingToken: string,
+    restoreInvoiceId: string | null,
+  ) {
+    await this.prisma.repairOrder.updateMany({
+      where: { id: orderId, invoiceId: pendingToken },
+      data: { invoiceId: restoreInvoiceId },
+    });
+  }
+
+  async unlinkMissingInvoice(
+    orderId: string,
+    expectedInvoiceId: string,
+    userId?: string,
+  ) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.lockRepairOrderRow(tx, orderId);
+      const order = await tx.repairOrder.findUnique({
+        where: { id: orderId },
+        select: { id: true, invoiceId: true },
+      });
+      if (!order) {
+        throw new NotFoundException('Nie znaleziono zlecenia');
+      }
+      if (order.invoiceId !== expectedInvoiceId) {
+        throw new ConflictException(
+          'Powiązanie faktury zmieniło się w międzyczasie.',
+        );
+      }
+
+      const result = await tx.repairOrder.update({
+        where: { id: orderId },
+        data: { invoiceId: null, invoiceUrl: null },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'UNLINK_MISSING_INVOICE',
+          entity: 'RepairOrder',
+          entityId: orderId,
+          userId,
+          oldValues: toInputJson({ invoiceId: expectedInvoiceId }),
+        },
+      });
+
+      return result;
+    });
+
+    return updated;
   }
 
   async logInvoiceGeneration(

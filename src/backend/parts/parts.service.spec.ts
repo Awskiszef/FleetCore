@@ -19,6 +19,7 @@ describe('PartsService (ruchy magazynowe i alerty)', () => {
         count: jest.fn(),
       },
       auditLog: { create: jest.fn() },
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(async (fn: any) => fn(prisma)),
     };
     service = new PartsService(prisma as PrismaService);

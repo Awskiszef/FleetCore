@@ -15,11 +15,22 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { apiClient } from "@/lib/api-client";
 
-import { Vehicle } from "@/types/models";
+import { Customer, Vehicle } from "@/types/models";
 
 interface CustomerOption {
   id: string;
   fullName: string;
+}
+
+interface CepikSearchResult {
+  id?: string;
+  make?: string | null;
+  model?: string | null;
+  productionYear?: number | null;
+  engine?: string | null;
+  horsepower?: number | null;
+  fuelType?: string | null;
+  bodyType?: string | null;
 }
 
 export default function VehiclesPage() {
@@ -43,17 +54,7 @@ export default function VehiclesPage() {
   const [customersList, setCustomersList] = useState<CustomerOption[]>([]);
   const [isCepikOpen, setIsCepikOpen] = useState(false);
   const [isCepikLoading, setIsCepikLoading] = useState(false);
-  type CepikSpec = {
-    id?: string;
-    make?: string;
-    model?: string;
-    productionYear?: number;
-    engine?: string;
-    horsepower?: number;
-    fuelType?: string;
-    bodyType?: string;
-  };
-  const [cepikResults, setCepikResults] = useState<CepikSpec[]>([]);
+  const [cepikResults, setCepikResults] = useState<CepikSearchResult[]>([]);
   const [cepikQuery, setCepikQuery] = useState({
     make: "",
     model: "",
@@ -97,14 +98,34 @@ export default function VehiclesPage() {
   const fetchCustomersForDropdown = async () => {
     try {
       const result = await apiClient.getCustomers({ limit: 100 });
-      setCustomersList(result.data.map((c) => ({ id: c.id, fullName: c.fullName })));
+      setCustomersList(result.data.map((c: Customer) => ({ id: c.id, fullName: c.fullName })));
     } catch (error) {
       console.error("Failed to fetch customers list");
     }
   };
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchVehicles());
+    let active = true;
+    const loadVehicles = async () => {
+      try {
+        const page = Number(searchParams.get("page")) || 1;
+        const search = searchParams.get("search") || "";
+        const result = await apiClient.getVehicles({ page, limit: 20, search });
+        if (!active) return;
+        setVehicles(result.data);
+        setPagination({ page: result.page, limit: result.limit, totalPages: result.totalPages });
+      } catch {
+        if (!active) return;
+        toast.error("Nie udało się pobrać listy pojazdów z serwera.");
+        setVehicles([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadVehicles();
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {
@@ -259,7 +280,7 @@ export default function VehiclesPage() {
     }
   };
 
-  const applyCepikSpec = (spec: CepikSpec) => {
+  const applyCepikSpec = (spec: CepikSearchResult) => {
     fetchCustomersForDropdown();
     setFormData((prev) => ({
       ...prev,

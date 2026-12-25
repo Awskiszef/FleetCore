@@ -68,7 +68,7 @@ export default function TeamPage() {
       const res = await apiClient.getUsers({ page, limit: 20 });
       setMembers(res.data);
       setPagination({ page: res.page, limit: res.limit, totalPages: res.totalPages });
-    } catch (e) {
+    } catch {
       toast.error("Nie udało się pobrać listy zespołu.");
     } finally {
       setIsLoading(false);
@@ -82,11 +82,28 @@ export default function TeamPage() {
   };
 
   useEffect(() => {
-    if (user?.role === "ADMIN" || user?.role === "OWNER") {
-      void Promise.resolve().then(() => fetchMembers());
-    } else {
-      void Promise.resolve().then(() => setIsLoading(false));
-    }
+    let active = true;
+    const load = async () => {
+      if (user?.role === "ADMIN" || user?.role === "OWNER") {
+        try {
+          const page = Number(searchParams.get("page")) || 1;
+          const res = await apiClient.getUsers({ page, limit: 20 });
+          if (!active) return;
+          setMembers(res.data);
+          setPagination({ page: res.page, limit: res.limit, totalPages: res.totalPages });
+        } catch {
+          if (active) toast.error("Nie udało się pobrać listy zespołu.");
+        } finally {
+          if (active) setIsLoading(false);
+        }
+      } else if (active) {
+        setIsLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
   }, [user, searchParams]);
 
   const handleAddMember = async (e: React.FormEvent) => {

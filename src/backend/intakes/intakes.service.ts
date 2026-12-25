@@ -257,7 +257,11 @@ export class IntakesService {
       const stream = await this.storage.open(storedFileName);
       const chunks: Buffer[] = [];
       for await (const chunk of stream) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        chunks.push(
+          Buffer.isBuffer(chunk)
+            ? chunk
+            : Buffer.from(chunk instanceof Uint8Array ? chunk : []),
+        );
       }
       const buf = Buffer.concat(chunks);
       if (buf.length === 0) return null;

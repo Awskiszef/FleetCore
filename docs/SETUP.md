@@ -51,9 +51,15 @@ docker-compose up -d --build
 1. Docker zbuduje zoptymalizowany wspólny obraz aplikacji (`Dockerfile`, `node:22-alpine`, multi-stage build) zawierający backend i frontend.
 2. Wstanie baza `fleetcore_db` (bezpiecznie zamknięta na świat).
 3. Kontener `fleetcore_app` zaczeka aż baza będzie gotowa (Healthcheck), następnie uruchomi `scripts/docker-entrypoint.sh`, który:
-   - Wdroży migracje bazy danych (`prisma migrate deploy`).
+   - Zainicjuje schemat pustej bazy poleceniem `prisma db push --skip-generate`, a przy kolejnych startach wykona idempotentne migracje SQL z `prisma/migrations/` (przerywając start w razie błędu) oraz nałoży ograniczenia `CHECK` (`prisma/add-constraints.js`).
    - Uruchomi jeden serwer aplikacji na porcie `3000` (interfejs Next.js pod `/`, API NestJS pod `/api`).
 4. Uruchomi się Nginx Proxy Manager (GUI na porcie `81`).
+
+Aby utworzyć pierwsze konto administratora (`OWNER`) w działającym kontenerze, użyj:
+```bash
+docker compose exec app npm run bootstrap:admin
+```
+*(W obrazie produkcyjnym skrypt automatycznie uruchamia skompilowany plik `node dist/cli/bootstrap-admin.js`.)*
 
 ## 4. Weryfikacja działania
 

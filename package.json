@@ -14,14 +14,16 @@
     "lint:frontend": "eslint",
     "lint:backend": "eslint -c eslint.backend.config.mjs \"src/backend/**/*.ts\" \"test/**/*.ts\"",
     "lint:fix": "eslint -c eslint.backend.config.mjs \"src/backend/**/*.ts\" \"test/**/*.ts\" --fix && eslint --fix",
+    "lint:backend:fix": "eslint -c eslint.backend.config.mjs \"src/backend/**/*.ts\" \"test/**/*.ts\" --fix",
     "lint": "npm run lint:backend && npm run lint:frontend",
+    "typecheck:backend": "tsc -p tsconfig.backend.json --noEmit",
     "format": "prettier --write \"src/backend/**/*.ts\" \"test/**/*.ts\"",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "bootstrap:admin": "ts-node -P tsconfig.backend.json src/backend/cli/bootstrap-admin.ts"
+    "bootstrap:admin": "sh -c 'if [ -f dist/cli/bootstrap-admin.js ]; then node dist/cli/bootstrap-admin.js \"$@\"; else npx ts-node -P tsconfig.backend.json src/backend/cli/bootstrap-admin.ts \"$@\"; fi' _"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

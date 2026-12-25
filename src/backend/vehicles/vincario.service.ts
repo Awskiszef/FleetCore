@@ -175,7 +175,13 @@ export class VincarioService {
           (item) => item.label?.toLowerCase() === target,
         );
         if (found && found.value !== null && found.value !== undefined) {
-          const strVal = stringifyUnknown(found.value).trim();
+          const val = found.value;
+          const strVal =
+            typeof val === 'string' ||
+            typeof val === 'number' ||
+            typeof val === 'boolean'
+              ? stringifyUnknown(val).trim()
+              : '';
           if (strVal && strVal !== '-' && strVal.toLowerCase() !== 'unknown') {
             return strVal;
           }

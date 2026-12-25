@@ -1,6 +1,6 @@
 const mockSetFonts = jest.fn();
 const mockGetBuffer = jest.fn();
-const mockCreatePdf = jest.fn(() => ({ getBuffer: mockGetBuffer }));
+const mockCreatePdf = jest.fn((_docDef: any) => ({ getBuffer: mockGetBuffer }));
 
 jest.mock('pdfmake', () => ({
   __esModule: true,

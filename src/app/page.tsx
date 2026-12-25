@@ -25,6 +25,57 @@ const STATUS_META: Record<string, { label: string; color: string; bar: string }>
   CANCELLED: { label: "Anulowane", color: "text-red-400 bg-red-500/10", bar: "bg-red-500" },
 };
 
+interface RevenueMonthBucket {
+  key: string;
+  label: string;
+  revenue: number;
+}
+
+interface UpcomingAppointmentItem {
+  id: string;
+  title: string;
+  startTime: string;
+  bayName?: string | null;
+  customer?: { fullName?: string | null } | null;
+  vehicle?: { make?: string | null; model?: string | null } | null;
+}
+
+interface RecentActivityItem {
+  id: string;
+  title: string;
+  customer: string;
+  status: string;
+  time: string;
+}
+
+interface LowStockPartItem {
+  id: string;
+  name: string;
+  quantity: number;
+  reservedQuantity: number;
+  minQuantity: number;
+}
+
+interface DashboardStats {
+  activeOrders?: number;
+  vehiclesInShop?: number;
+  newCustomers?: number;
+  monthlyRevenue?: number;
+  lowStockPartsCount?: number;
+  lowStockParts?: LowStockPartItem[];
+  activeSuppliersCount?: number;
+  totalPartsCount?: number;
+  ordersByStatus?: Record<string, number>;
+  monthlyRevenueSeries?: RevenueMonthBucket[];
+  upcomingAppointments?: UpcomingAppointmentItem[];
+  recentActivity?: RecentActivityItem[];
+}
+
+interface VincarioBalancePayload {
+  balance?: unknown;
+  decode?: unknown;
+}
+
 const formatPLN = (val: number) =>
   `${new Intl.NumberFormat("pl-PL", {
     minimumFractionDigits: 2,
@@ -35,42 +86,8 @@ export default function Dashboard() {
   const { user } = useAuth();
   const isAdminOrOwner = user?.role === "ADMIN" || user?.role === "OWNER";
 
-  type DashboardStats = {
-    activeOrders?: number;
-    vehiclesInShop?: number;
-    newCustomers?: number;
-    monthlyRevenue?: number;
-    lowStockPartsCount?: number;
-    lowStockParts?: Array<{
-      id: string;
-      name: string;
-      quantity: number;
-      reservedQuantity: number;
-      minQuantity: number;
-    }>;
-    activeSuppliersCount?: number;
-    totalPartsCount?: number;
-    ordersByStatus?: Record<string, number>;
-    monthlyRevenueSeries?: Array<{ key: string; label?: string; revenue?: number }>;
-    upcomingAppointments?: Array<{
-      id: string;
-      title: string;
-      startTime: string;
-      bayName?: string | null;
-      customer?: { fullName?: string | null } | null;
-      vehicle?: { make?: string | null; model?: string | null } | null;
-    }>;
-    recentActivity?: Array<{
-      id: string;
-      status: string;
-      title?: string;
-      customer?: string;
-      time: string;
-      reportedIssue?: string;
-    }>;
-  };
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [vincarioBalance, setVincarioBalance] = useState<Record<string, unknown> | null>(null);
+  const [vincarioBalance, setVincarioBalance] = useState<VincarioBalancePayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -93,7 +110,7 @@ export default function Dashboard() {
         setIsLoading(false);
       }
     };
-    void Promise.resolve().then(() => fetchAll());
+    fetchAll();
   }, [isAdminOrOwner]);
 
   if (isLoading) {
@@ -125,7 +142,7 @@ export default function Dashboard() {
   );
   const totalStatusOrders = Math.max(
     Object.values(ordersByStatus).reduce(
-      (sum: number, c) => sum + (Number(c) || 0),
+      (sum, c) => sum + (Number(c) || 0),
       0,
     ),
     1,
@@ -133,7 +150,9 @@ export default function Dashboard() {
 
   const balanceValue =
     vincarioBalance && typeof vincarioBalance === "object"
-      ? (vincarioBalance.balance ?? vincarioBalance.decode ?? null)
+      ? vincarioBalance.balance ??
+        vincarioBalance.decode ??
+        null
       : null;
 
   return (

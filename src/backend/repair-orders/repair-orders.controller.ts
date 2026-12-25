@@ -1,3 +1,4 @@
+// Trigger IDE TS Server reload
 import {
   Controller,
   Get,
@@ -8,11 +9,11 @@ import {
   Delete,
   HttpException,
   HttpStatus,
+  ConflictException,
+  ServiceUnavailableException,
   Query,
   Request,
   Res,
-  ConflictException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Roles } from '../auth/roles.decorator';
@@ -99,45 +100,79 @@ export class RepairOrdersController {
     @Body() body: CreateInvoiceDto,
     @Request() req: AuthenticatedRequest,
   ) {
+    // 1. Pobierz dane zlecenia (wraz z klientem i pojazdem)
     const order = await this.repairOrdersService.findOne(id);
-    if (!order)
+    if (!order) {
       throw new HttpException('Nie znaleziono zlecenia', HttpStatus.NOT_FOUND);
-    if (order.invoiceId) {
-      throw new ConflictException('Do tego zlecenia wystawiono już fakturę.');
     }
-    if (!order.customer)
+    if (!order.customer) {
       throw new HttpException(
         'Zlecenie nie ma przypisanego klienta',
         HttpStatus.BAD_REQUEST,
       );
+    }
 
-    const clientId = await this.infaktService.findOrCreateClient(
-      order.customer,
-    );
+    // 2. Zabezpieczenie przed duplikatem: jeśli zlecenie ma już powiązane invoiceId,
+    // zweryfikuj stan w inFakt (awaria lub istniejąca faktura blokuje ponowne wystawienie).
+    const previousInvoiceId = order.invoiceId ?? null;
+    if (previousInvoiceId) {
+      if (previousInvoiceId.startsWith('PENDING:')) {
+        throw new ConflictException(
+          'Wystawianie faktury dla tego zlecenia jest już w toku.',
+        );
+      }
 
-    const orderWithStatus = {
-      ...order,
-      invoiceStatus: body?.status || 'draft',
-    };
-    const invoice = await this.infaktService.createInvoice(
-      orderWithStatus,
-      clientId,
-    );
+      const verification =
+        await this.infaktService.verifyInvoiceStatus(previousInvoiceId);
+      if (verification.status === 'exists') {
+        throw new ConflictException(
+          'Faktura dla tego zlecenia istnieje już w systemie inFakt.',
+        );
+      }
+      if (verification.status === 'unavailable') {
+        throw new ServiceUnavailableException(
+          'Nie można zweryfikować istniejącej faktury w inFakt z powodu chwilowej awarii. Zachowano obecne powiązanie, aby uniknąć duplikatu.',
+        );
+      }
+      // verification.status === 'not_found' (HTTP 404) -> faktura została trwale usunięta po stronie inFakt,
+      // można przejść do atomowego przejęcia blokady i ponownego wystawienia.
+    }
 
-    const invoiceUrl = `https://www.infakt.pl/faktury/${invoice.uuid}/drukuj.pdf`;
-
-    const updatedOrder = await this.repairOrdersService.update(id, {
-      invoiceId: invoice.id.toString(),
-      invoiceUrl: invoiceUrl,
-    });
-
-    await this.repairOrdersService.logInvoiceGeneration(
+    // 3. Atomowa blokada w bazie przed wywołaniem API zewnętrznego
+    const pendingToken = await this.repairOrdersService.acquireInvoiceLock(
       id,
-      invoice.id.toString(),
-      req.user?.sub,
+      previousInvoiceId,
     );
 
-    return updatedOrder;
+    try {
+      const clientId = await this.infaktService.findOrCreateClient(
+        order.customer,
+      );
+
+      const orderWithStatus = {
+        ...order,
+        invoiceStatus: body?.status || 'draft',
+      };
+      const invoice = await this.infaktService.createInvoice(
+        orderWithStatus,
+        clientId,
+      );
+
+      const invoiceUrl = `https://www.infakt.pl/faktury/${invoice.uuid}/drukuj.pdf`;
+
+      return await this.repairOrdersService.finalizeInvoiceClaim(
+        id,
+        pendingToken,
+        invoice.id.toString(),
+        invoiceUrl,
+        req.user?.sub,
+      );
+    } catch (error) {
+      await this.repairOrdersService
+        .releaseInvoiceClaim(id, pendingToken, previousInvoiceId)
+        .catch(() => undefined);
+      throw error;
+    }
   }
 
   @Patch(':id/invoice-status')
@@ -147,7 +182,7 @@ export class RepairOrdersController {
     @Body() body: UpdateInvoiceStatusDto,
   ) {
     const order = await this.repairOrdersService.findOne(id);
-    if (!order || !order.invoiceId) {
+    if (!order || !order.invoiceId || order.invoiceId.startsWith('PENDING:')) {
       throw new HttpException(
         'Faktura nie istnieje w zleceniu.',
         HttpStatus.NOT_FOUND,
@@ -159,32 +194,88 @@ export class RepairOrdersController {
 
   @Get(':id/invoice-check')
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
-  async checkInvoiceStatus(@Param('id') id: string) {
-    const order = await this.repairOrdersService.findOne(id);
+  async checkInvoiceStatus(
+    @Param('id') id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    const order = await this.repairOrdersService.findOne(id, req.user);
     if (!order || !order.invoiceId) {
-      return { exists: false };
+      return { exists: false, status: 'missing' };
     }
-    const status = await this.infaktService.checkInvoiceExists(order.invoiceId);
-    if (status === 'error') {
-      throw new ServiceUnavailableException(
-        'Nie udało się sprawdzić faktury w inFakt. Spróbuj ponownie później.',
+    if (order.invoiceId.startsWith('PENDING:')) {
+      return { exists: false, status: 'pending' };
+    }
+
+    // Odczyt GET nie modyfikuje danych w bazie — rozróżniamy potwierdzone 404 od awarii.
+    const verification = await this.infaktService.verifyInvoiceStatus(
+      order.invoiceId,
+    );
+    if (verification.status === 'exists') {
+      return { exists: true, status: 'exists' };
+    }
+    if (verification.status === 'not_found') {
+      return {
+        exists: false,
+        status: 'not_found',
+        confirmedMissing: true,
+        updated: false,
+      };
+    }
+    return {
+      exists: true,
+      status: 'unavailable',
+      unverified: true,
+      updated: false,
+      message:
+        verification.message ||
+        'Nie udało się zweryfikować faktury w inFakt — powiązanie zostało zachowane.',
+    };
+  }
+
+  @Delete(':id/invoice-link')
+  @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
+  async unlinkInvoice(
+    @Param('id') id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    const order = await this.repairOrdersService.findOne(id, req.user);
+    if (!order || !order.invoiceId) {
+      throw new HttpException(
+        'Zlecenie nie ma powiązanej faktury.',
+        HttpStatus.NOT_FOUND,
       );
     }
-    if (status === 'not_found') {
-      await this.repairOrdersService.update(id, {
-        invoiceId: null,
-        invoiceUrl: null,
-      });
-      return { exists: false, updated: true };
+    if (order.invoiceId.startsWith('PENDING:')) {
+      throw new ConflictException('Wystawianie faktury jest obecnie w toku.');
     }
-    return { exists: true };
+
+    const verification = await this.infaktService.verifyInvoiceStatus(
+      order.invoiceId,
+    );
+    if (verification.status === 'exists') {
+      throw new ConflictException(
+        'Faktura nadal istnieje w systemie inFakt i nie może zostać odpięta.',
+      );
+    }
+    if (verification.status === 'unavailable') {
+      throw new ServiceUnavailableException(
+        'Nie można potwierdzić braku faktury w inFakt z powodu awarii. Zachowano obecne powiązanie.',
+      );
+    }
+
+    await this.repairOrdersService.unlinkMissingInvoice(
+      id,
+      order.invoiceId,
+      req.user?.sub,
+    );
+    return { unlinked: true };
   }
 
   @Get(':id/invoice-pdf')
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async downloadInvoicePdf(@Param('id') id: string, @Res() res: Response) {
     const order = await this.repairOrdersService.findOne(id);
-    if (!order || !order.invoiceId) {
+    if (!order || !order.invoiceId || order.invoiceId.startsWith('PENDING:')) {
       return res.status(404).send('Brak faktury');
     }
     try {

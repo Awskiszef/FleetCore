@@ -88,7 +88,31 @@ export default function SuppliersPage() {
   };
 
   useEffect(() => {
-    void Promise.resolve().then(() => fetchSuppliers());
+    let active = true;
+    const load = async () => {
+      try {
+        const page = Number(searchParams.get("page")) || 1;
+        const search = searchParams.get("search") || "";
+        const result = await apiClient.getSuppliers({ page, limit: 20, search });
+        if (!active) return;
+        setSuppliers(result.data);
+        setPagination({
+          page: result.page,
+          limit: result.limit,
+          totalPages: result.totalPages,
+        });
+      } catch {
+        if (!active) return;
+        toast.error("Nie udało się pobrać listy dostawców.");
+        setSuppliers([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {

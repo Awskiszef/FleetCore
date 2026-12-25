@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { FILE_STORAGE } from './storage.service';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 describe('AttachmentsController & AttachmentsService', () => {
   let controller: AttachmentsController;
@@ -62,9 +63,19 @@ describe('AttachmentsController & AttachmentsService', () => {
     };
 
     await expect(
-      controller.download('invalid-id', mockRes as any, {
-        user: { role: 'OWNER', sub: 'u1' },
-      }),
+      controller.download(
+        'invalid-id',
+        mockRes as any,
+        {
+          user: {
+            role: 'OWNER',
+            sub: 'u1',
+            email: 'owner@example.com',
+            mustChangePassword: false,
+            tokenVersion: 0,
+          },
+        } as AuthenticatedRequest,
+      ),
     ).rejects.toThrow(HttpException);
   });
 
@@ -81,9 +92,19 @@ describe('AttachmentsController & AttachmentsService', () => {
     });
 
     await expect(
-      controller.download('att-1', { set: jest.fn() } as any, {
-        user: { role: 'MECHANIC', sub: 'mech-1' },
-      }),
+      controller.download(
+        'att-1',
+        { set: jest.fn() } as any,
+        {
+          user: {
+            role: 'MECHANIC',
+            sub: 'mech-1',
+            email: 'mech@example.com',
+            mustChangePassword: false,
+            tokenVersion: 0,
+          },
+        } as AuthenticatedRequest,
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -93,7 +114,15 @@ describe('AttachmentsController & AttachmentsService', () => {
         {} as Express.Multer.File,
         AttachmentEntityType.VEHICLE_INTAKE,
         'intake-1',
-        { user: { role: 'OWNER', sub: 'u1' } },
+        {
+          user: {
+            role: 'OWNER',
+            sub: 'u1',
+            email: 'owner@example.com',
+            mustChangePassword: false,
+            tokenVersion: 0,
+          },
+        } as AuthenticatedRequest,
       ),
     ).rejects.toThrow(ForbiddenException);
   });

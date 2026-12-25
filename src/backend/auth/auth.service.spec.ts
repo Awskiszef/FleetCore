@@ -35,7 +35,7 @@ describe('AuthService', () => {
     const mockUser = {
       id: 'user-1',
       email: 'test@test.com',
-      role: 'ADMIN',
+      role: 'ADMIN' as const,
       mustChangePassword: false,
       passwordHash: 'secret-hash-123',
       tokenVersion: 0,
