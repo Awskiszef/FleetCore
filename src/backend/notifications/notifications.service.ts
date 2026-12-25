@@ -3,6 +3,7 @@ import { Resend } from 'resend';
 import { Twilio } from 'twilio';
 import { SettingsService } from '../settings/settings.service';
 import { maskEmail, maskPhone } from '../common/pii';
+import { wrapBrandedEmailHtml } from '../common/brand-assets';
 
 @Injectable()
 export class NotificationsService {
@@ -28,7 +29,7 @@ export class NotificationsService {
         from: 'Warsztat FleetCore <powiadomienia@warsztat.atlashc.pl>',
         to: [to],
         subject: subject,
-        html: htmlContent,
+        html: wrapBrandedEmailHtml(htmlContent),
       });
 
       if (error) {

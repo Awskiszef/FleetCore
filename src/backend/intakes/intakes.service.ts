@@ -22,6 +22,7 @@ import {
   ensurePdfFonts,
   formatPlDate,
   formatPlDateTime,
+  buildPdfBrandHeader,
 } from '../common/pdf/pdf-helpers';
 import { projectCustomerForRole } from '../common/pii';
 
@@ -406,44 +407,30 @@ export class IntakesService {
         author: companySettings.companyName || 'FleetCore',
       },
       content: [
-        {
-          columns: [
+        buildPdfBrandHeader({
+          titleStack: [
+            { text: 'Protokół przyjęcia pojazdu', style: 'header' },
             {
-              width: '*',
-              stack: [
-                { text: 'Protokół przyjęcia pojazdu', style: 'header' },
-                {
-                  text: `Zlecenie: #${shortId}`,
-                  color: '#334155',
-                  margin: [0, 0, 0, 2],
-                },
-                {
-                  text: `Data przyjęcia: ${formatPlDateTime(intake.createdAt)}`,
-                  color: '#334155',
-                  margin: [0, 0, 0, 2],
-                },
-                ...(intake.createdByUser?.fullName
-                  ? [
-                      {
-                        text: `Przyjął: ${intake.createdByUser.fullName}`,
-                        color: '#334155',
-                      },
-                    ]
-                  : []),
-              ],
+              text: `Zlecenie: #${shortId}`,
+              color: '#334155',
+              margin: [0, 0, 0, 2],
             },
-            ...(companyLines.length > 0
+            {
+              text: `Data przyjęcia: ${formatPlDateTime(intake.createdAt)}`,
+              color: '#334155',
+              margin: [0, 0, 0, 2],
+            },
+            ...(intake.createdByUser?.fullName
               ? [
                   {
-                    width: 190,
-                    alignment: 'right' as const,
-                    stack: companyLines,
+                    text: `Przyjął: ${intake.createdByUser.fullName}`,
+                    color: '#334155',
                   },
                 ]
               : []),
           ],
-          margin: [0, 0, 0, 14],
-        },
+          companyLines,
+        }),
         {
           canvas: [
             {

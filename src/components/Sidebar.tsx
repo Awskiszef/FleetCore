@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { BrandLogo } from "@/components/BrandLogo";
 
 interface SidebarProps {
   mobileOpen?: boolean;
@@ -53,13 +54,8 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   const navContent = (
     <>
       <div className="p-6 border-b border-border flex items-center justify-between">
-        <Link href="/" onClick={onClose} className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-black font-black text-sm">
-            FC
-          </div>
-          <h1 className="text-xl font-bold bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">
-            FleetCore
-          </h1>
+        <Link href="/" onClick={onClose} className="flex items-center min-w-0">
+          <BrandLogo className="h-8 w-auto max-w-[168px] object-contain" />
         </Link>
         {onClose && (
           <button

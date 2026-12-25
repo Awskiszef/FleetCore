@@ -25,10 +25,7 @@ import { AttachmentsService } from '../attachments/attachments.service';
 import type { FileStorage } from '../attachments/storage.service';
 
 // Minimal valid PNG header (magic bytes: 89 50 4E 47 0D 0A 1A 0A)
-const VALID_PNG_BUFFER = Buffer.from(
-  '89504E470D0A1A0A0000000D49484452',
-  'hex',
-);
+const VALID_PNG_BUFFER = Buffer.from('89504E470D0A1A0A0000000D49484452', 'hex');
 
 describe('IntakesService & IntakesController (Nieedytowalny protokół + zdjęcia)', () => {
   let service: IntakesService;
@@ -91,7 +88,9 @@ describe('IntakesService & IntakesController (Nieedytowalny protokół + zdjęci
   });
 
   it('blokuje ponowne utworzenie protokołu dla tego samego zlecenia', async () => {
-    prisma.vehicleIntake.findUnique.mockResolvedValue({ id: 'intake-existing' });
+    prisma.vehicleIntake.findUnique.mockResolvedValue({
+      id: 'intake-existing',
+    });
 
     await expect(
       service.create({ repairOrderId: 'ro-1', mileage: 10000 }, 'user-1', []),
@@ -214,6 +213,7 @@ describe('IntakesService & IntakesController (Nieedytowalny protokół + zdjęci
     expect(serialized).toContain('DOKUMENTACJA ZDJĘCIOWA PRZYJĘCIA (1)');
     expect(serialized).toContain('blotnik_prawy.png');
     expect(serialized).toContain('data:image/png;base64,');
+    expect(serialized).toContain('"width":150');
     expect(serialized).toContain('Podpis klienta');
   });
 });

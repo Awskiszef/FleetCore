@@ -21,6 +21,7 @@ import {
   roundCurrency,
   formatPlCurrency,
   formatPlDate,
+  buildPdfBrandHeader,
 } from '../common/pdf/pdf-helpers';
 
 const ESTIMATE_STATUS_LABELS: Record<EstimateStatus, string> = {
@@ -517,27 +518,13 @@ export class EstimatesService {
     ];
 
     const content: Content[] = [
-      {
-        columns: [
-          {
-            width: '*',
-            stack: [
-              { text: 'Kosztorys naprawy', style: 'header' },
-              ...metaLines,
-            ],
-          },
-          ...(companyLines.length > 0
-            ? [
-                {
-                  width: 190,
-                  alignment: 'right' as const,
-                  stack: companyLines,
-                },
-              ]
-            : []),
+      buildPdfBrandHeader({
+        titleStack: [
+          { text: 'Kosztorys naprawy', style: 'header' },
+          ...metaLines,
         ],
-        margin: [0, 0, 0, 14],
-      },
+        companyLines,
+      }),
       {
         canvas: [
           {

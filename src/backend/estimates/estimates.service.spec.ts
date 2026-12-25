@@ -28,7 +28,9 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
   let settingsMock: { getPublicSettings: jest.Mock };
 
   beforeEach(() => {
-    mockGetBuffer.mockResolvedValue(Buffer.from('%PDF-1.4 mock-roboto-content'));
+    mockGetBuffer.mockResolvedValue(
+      Buffer.from('%PDF-1.4 mock-roboto-content'),
+    );
     prismaMock = {
       estimate: {
         create: jest.fn(),
@@ -133,6 +135,8 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
     expect(serialized).toContain('Szkic');
     expect(serialized).toContain('Zażółć gęślą jaźń');
     expect(serialized).toContain('Podsumowanie według stawek VAT');
+    expect(serialized).toContain('data:image/png;base64,');
+    expect(serialized).toContain('"width":150');
   });
 
   it('zaokrągla kwoty do 2 miejsc po przecinku przy tworzeniu kosztorysu', async () => {

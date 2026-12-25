@@ -5,8 +5,9 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { CarFront, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { toast } from "sonner";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default function ChangePasswordPage() {
   const [oldPassword, setOldPassword] = useState("");
@@ -51,9 +52,10 @@ export default function ChangePasswordPage() {
 
       <div className="relative z-10 w-full max-w-md p-6">
         <div className="flex flex-col items-center justify-center mb-8">
-          <div className="w-16 h-16 bg-cyan-500/10 rounded-2xl flex items-center justify-center border border-cyan-500/20 mb-4 shadow-[0_0_30px_rgba(6,182,212,0.2)]">
-            <CarFront className="w-8 h-8 text-cyan-400" />
-          </div>
+          <BrandLogo
+            priority
+            className="h-12 w-auto max-w-[280px] object-contain mb-4"
+          />
           <h1 className="text-3xl font-bold text-white tracking-tight">Zmiana Hasła</h1>
           <p className="text-zinc-400 mt-2 text-center">Ze względów bezpieczeństwa musisz zmienić hasło przed kontynuowaniem.</p>
         </div>
