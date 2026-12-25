@@ -52,17 +52,22 @@ export class EstimatesController {
   }
 
   @Get('repair-order/:id')
-  findAllByRepairOrder(@Param('id') id: string) {
-    return this.estimatesService.findAllByRepairOrder(id);
+  findAllByRepairOrder(@Param('id') id: string, @Req() req: any) {
+    return this.estimatesService.findAllByRepairOrder(id, req.user);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.estimatesService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: any) {
+    return this.estimatesService.findOne(id, req.user);
   }
 
   @Get(':id/pdf')
-  generatePdf(@Param('id') id: string, @Res() res: Response) {
+  async generatePdf(
+    @Param('id') id: string,
+    @Res() res: Response,
+    @Req() req: any,
+  ) {
+    await this.estimatesService.findOne(id, req.user);
     return this.estimatesService.generatePdf(id, res);
   }
 }

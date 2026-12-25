@@ -59,12 +59,12 @@ docker-compose up -d --build
 
 Po kilku minutach od wydania komendy `docker-compose up`, możesz zweryfikować czy wszystko działa, wpisując w przeglądarkę:
 
-- **Aplikacja FleetCore (UI + API `/api`):** `http://localhost:3000`
-- **Healthcheck API:** `http://localhost:3000/api/health`
-- **Nginx Proxy Manager:** `http://localhost:81`
+- **Aplikacja FleetCore (UI + API `/api`):** przez Nginx Proxy Manager na porcie `80`/`443` (port aplikacji `3000` nie jest publikowany na hoście)
+- **Healthcheck API:** wewnątrz kontenera `app` pod `http://127.0.0.1:3000/api/health`
+- **Nginx Proxy Manager:** `http://127.0.0.1:81` (panel administracyjny nasłuchuje wyłącznie na localhost)
   - Domyślne logowanie do NPM:
   - E-mail: `admin@example.com`
-  - Hasło: `changeme`
+  - Hasło: `changeme` — zmień je natychmiast po pierwszym uruchomieniu
 
 ## 5. Praca z Domenami (Produkcja)
 
@@ -80,8 +80,10 @@ Wdrożyłem specjalne skrypty zapasowe. Będąc na serwerze, możesz wejść do 
 ```bash
 ./scripts/backup.sh
 ```
-Powyższe polecenie wyciągnie plik `.sql.gz` i umieści go w folderze `backups/`.
+Powyższe polecenie zapisze zrzut bazy `.sql.gz` oraz archiwum `uploads/` w folderze `backups/`.
+Opcjonalnie ustaw `BACKUP_ENCRYPTION_KEY`, aby zaszyfrować archiwa (`*.enc`).
 Aby przywrócić zepsutą bazę danych z kopii zapasowej, uruchom:
 ```bash
 ./scripts/restore.sh ścieżka/do/pliku.sql.gz
 ```
+Przywracanie zatrzymuje się przy pierwszym błędzie SQL (`ON_ERROR_STOP=1`).

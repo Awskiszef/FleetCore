@@ -10,6 +10,9 @@ import { Prisma, RepairOrderStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
+import { USER_PUBLIC_SELECT } from '../common/user-select';
+import { omitInvoiceForMechanic, projectCustomerForRole } from '../common/pii';
+import { escapeHtml } from '../common/html-escape';
 
 const TRANSITIONS: Record<RepairOrderStatus, RepairOrderStatus[]> = {
   NEW: ['WAITING', 'DIAGNOSING', 'CANCELLED'],
@@ -44,7 +47,10 @@ export class RepairOrdersService {
     return order;
   }
 
-  async findAll(query?: PaginationQueryDto) {
+  async findAll(
+    query?: PaginationQueryDto,
+    user?: { sub: string; role: string },
+  ) {
     const page = query?.page || 1;
     const limit = query?.limit || 20;
     const skip = (page - 1) * limit;
@@ -62,6 +68,9 @@ export class RepairOrdersService {
     }
 
     const where: Prisma.RepairOrderWhereInput = {};
+    if (user?.role === 'MECHANIC') {
+      where.assignedMechanicId = user.sub;
+    }
     if (query?.search) {
       where.OR = [
         {
@@ -94,7 +103,12 @@ export class RepairOrdersService {
       this.prisma.repairOrder.count({ where }),
     ]);
 
-    return createPaginatedResponse(data, total, page, limit);
+    return createPaginatedResponse(
+      data.map((order) => this.projectOrderForRole(order, user?.role)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async findAllInvoiced() {
@@ -110,18 +124,27 @@ export class RepairOrdersService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: { sub: string; role: string }) {
     const order = await this.prisma.repairOrder.findUnique({
       where: { id },
       include: {
         vehicle: true,
         customer: true,
+        assignedMechanic: { select: USER_PUBLIC_SELECT },
         parts: { include: { part: true } },
-        history: { include: { user: true }, orderBy: { createdAt: 'desc' } },
+        history: {
+          include: { user: { select: USER_PUBLIC_SELECT } },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
     if (!order) throw new NotFoundException('Zlecenie nie znalezione');
-    return order;
+    if (user?.role === 'MECHANIC' && order.assignedMechanicId !== user.sub) {
+      throw new ForbiddenException(
+        'Mechanik może przeglądać tylko przypisane zlecenia.',
+      );
+    }
+    return this.projectOrderForRole(order, user?.role);
   }
 
   async update(
@@ -270,7 +293,7 @@ export class RepairOrdersService {
         include: {
           customer: true,
           vehicle: true,
-          assignedMechanic: true,
+          assignedMechanic: { select: USER_PUBLIC_SELECT },
           parts: { include: { part: true } },
         },
       });
@@ -307,19 +330,28 @@ export class RepairOrdersService {
 
     // Send notifications AFTER transaction is committed
     if (notifyStatusChanged && notifyCustomerData) {
+      const customerName = escapeHtml(
+        notifyCustomerData.fullName || notifyCustomerData.companyName || '',
+      );
+      const vehiclePlate = escapeHtml(notifyCustomerData.vehiclePlate || '');
+      const statusLabel = escapeHtml(String(notifyStatusChanged));
+
       let message = `Witaj ${notifyCustomerData.fullName || notifyCustomerData.companyName || ''}! Twoje zlecenie naprawy (Pojazd: ${notifyCustomerData.vehiclePlate || ''}) zmieniło status na: ${notifyStatusChanged}.`;
+      let htmlMessage = `Witaj ${customerName}! Twoje zlecenie naprawy (Pojazd: ${vehiclePlate}) zmieniło status na: ${statusLabel}.`;
 
       if (notifyStatusChanged === 'READY') {
         message = `Dzień dobry! Informujemy, że naprawa pojazdu ${notifyCustomerData.vehiclePlate || ''} została zakończona. Pojazd oczekuje na odbiór w naszym serwisie. Całkowity koszt: ${notifyCustomerData.finalCost !== null ? notifyCustomerData.finalCost : 'do ustalenia'} PLN. Pozdrawiamy, zespół FleetCore.`;
+        htmlMessage = `Dzień dobry! Informujemy, że naprawa pojazdu ${vehiclePlate} została zakończona. Pojazd oczekuje na odbiór w naszym serwisie. Całkowity koszt: ${notifyCustomerData.finalCost !== null ? notifyCustomerData.finalCost : 'do ustalenia'} PLN. Pozdrawiamy, zespół FleetCore.`;
       } else if (notifyStatusChanged === 'COMPLETED') {
         message = `Dzień dobry! Informujemy, że zlecenie dla pojazdu ${notifyCustomerData.vehiclePlate || ''} zostało pomyślnie sfinalizowane (rozliczone). Dziękujemy za zaufanie! Pozdrawiamy, zespół FleetCore.`;
+        htmlMessage = `Dzień dobry! Informujemy, że zlecenie dla pojazdu ${vehiclePlate} zostało pomyślnie sfinalizowane (rozliczone). Dziękujemy za zaufanie! Pozdrawiamy, zespół FleetCore.`;
       }
 
       const subject = `Aktualizacja statusu naprawy: ${notifyStatusChanged}`;
 
       if (notifyCustomerData.email) {
         this.notificationsService
-          .sendEmail(notifyCustomerData.email, subject, `<p>${message}</p>`)
+          .sendEmail(notifyCustomerData.email, subject, `<p>${htmlMessage}</p>`)
           .catch((e: unknown) =>
             this.logger.error(e instanceof Error ? e.message : String(e)),
           );
@@ -333,7 +365,18 @@ export class RepairOrdersService {
       }
     }
 
-    return updatedOrder;
+    return this.projectOrderForRole(updatedOrder, userRole);
+  }
+
+  private projectOrderForRole<T extends Record<string, any>>(
+    order: T,
+    role?: string,
+  ): T {
+    const projected = {
+      ...order,
+      customer: projectCustomerForRole(order.customer, role),
+    };
+    return omitInvoiceForMechanic(projected, role);
   }
 
   async remove(id: string) {

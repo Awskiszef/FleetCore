@@ -32,6 +32,7 @@ model User {
   fullName     String
   role         Role      @default(MECHANIC)
   mustChangePassword Boolean @default(false)
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   deletedAt    DateTime?

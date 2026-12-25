@@ -43,8 +43,11 @@ export class RepairOrdersController {
   }
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.repairOrdersService.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return this.repairOrdersService.findAll(query, req.user);
   }
 
   @Get('invoices/list')
@@ -56,7 +59,10 @@ export class RepairOrdersController {
     const y = parseInt(year, 10);
     const m = parseInt(month, 10);
     if (!y || !m || m < 1 || m > 12) {
-      throw new HttpException('Nieprawidłowy rok lub miesiąc', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Nieprawidłowy rok lub miesiąc',
+        HttpStatus.BAD_REQUEST,
+      );
     }
 
     // 1. Fetch invoices from inFakt for the month
@@ -83,8 +89,11 @@ export class RepairOrdersController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.repairOrdersService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return this.repairOrdersService.findOne(id, req.user);
   }
 
   @Post(':id/invoice')

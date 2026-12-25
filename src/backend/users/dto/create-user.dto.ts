@@ -15,13 +15,12 @@ export class CreateUserDto {
   email: string;
 
   @IsString()
-  @IsOptional()
   @MinLength(12)
   @MaxLength(128)
   @Matches(/\S+/, {
     message: 'Hasło nie może składać się wyłącznie ze spacji.',
   })
-  password?: string;
+  password: string;
 
   @IsString()
   fullName: string;

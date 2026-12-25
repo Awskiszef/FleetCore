@@ -7,6 +7,7 @@ import { AppointmentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
+import { projectCustomerForRole } from '../common/pii';
 
 @Injectable()
 export class AppointmentsService {
@@ -66,12 +67,15 @@ export class AppointmentsService {
     return appointment;
   }
 
-  async findAll(filters?: {
-    from?: string;
-    to?: string;
-    status?: string;
-    mechanicId?: string;
-  }) {
+  async findAll(
+    filters?: {
+      from?: string;
+      to?: string;
+      status?: string;
+      mechanicId?: string;
+    },
+    user?: { sub: string; role: string },
+  ) {
     const where: Prisma.AppointmentWhereInput = {};
 
     if (filters?.from || filters?.to) {
@@ -103,7 +107,11 @@ export class AppointmentsService {
       where.assignedMechanicId = filters.mechanicId;
     }
 
-    return this.prisma.appointment.findMany({
+    if (user?.role === 'MECHANIC') {
+      where.assignedMechanicId = user.sub;
+    }
+
+    const appointments = await this.prisma.appointment.findMany({
       where,
       include: {
         customer: true,
@@ -113,6 +121,11 @@ export class AppointmentsService {
       },
       orderBy: { startTime: 'asc' },
     });
+
+    return appointments.map((appointment) => ({
+      ...appointment,
+      customer: projectCustomerForRole(appointment.customer, user?.role),
+    }));
   }
 
   async getMechanics() {
@@ -123,7 +136,7 @@ export class AppointmentsService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: { sub: string; role: string }) {
     const appointment = await this.prisma.appointment.findUnique({
       where: { id },
       include: {
@@ -136,13 +149,24 @@ export class AppointmentsService {
     if (!appointment) {
       throw new NotFoundException('Nie znaleziono wizyty.');
     }
-    return appointment;
+    if (
+      user?.role === 'MECHANIC' &&
+      appointment.assignedMechanicId !== user.sub
+    ) {
+      throw new NotFoundException('Nie znaleziono wizyty.');
+    }
+    return {
+      ...appointment,
+      customer: projectCustomerForRole(appointment.customer, user?.role),
+    };
   }
 
   async update(id: string, dto: UpdateAppointmentDto, userId?: string) {
     const existing = await this.findOne(id);
 
-    const startTime = dto.startTime ? new Date(dto.startTime) : existing.startTime;
+    const startTime = dto.startTime
+      ? new Date(dto.startTime)
+      : existing.startTime;
     const endTime = dto.endTime ? new Date(dto.endTime) : existing.endTime;
     this.validateTimeRange(startTime, endTime);
 
@@ -165,7 +189,9 @@ export class AppointmentsService {
         ...(dto.startTime !== undefined ? { startTime } : {}),
         ...(dto.endTime !== undefined ? { endTime } : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
-        ...(dto.notes !== undefined ? { notes: dto.notes?.trim() || null } : {}),
+        ...(dto.notes !== undefined
+          ? { notes: dto.notes?.trim() || null }
+          : {}),
       },
       include: {
         customer: true,
@@ -181,8 +207,14 @@ export class AppointmentsService {
         action: 'UPDATE_APPOINTMENT',
         entity: 'Appointment',
         entityId: id,
-        oldValues: { status: existing.status, startTime: existing.startTime } as any,
-        newValues: { status: updated.status, startTime: updated.startTime } as any,
+        oldValues: {
+          status: existing.status,
+          startTime: existing.startTime,
+        } as any,
+        newValues: {
+          status: updated.status,
+          startTime: updated.startTime,
+        } as any,
       },
     });
 

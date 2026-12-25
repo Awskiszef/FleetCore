@@ -124,13 +124,6 @@ export default function RepairOrdersPage() {
       return;
     }
 
-    const token = localStorage.getItem("token");
-
-    if (!token) {
-      toast.error("Brak tokenu. Zaloguj się ponownie.");
-      return;
-    }
-
     const payload: {
       customerId: string;
       vehicleId: string;
@@ -160,9 +153,9 @@ export default function RepairOrdersPage() {
         `${process.env.NEXT_PUBLIC_API_URL || "/api"}/repair-orders`,
         {
           method: "POST",
+          credentials: "include",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(payload),
         }

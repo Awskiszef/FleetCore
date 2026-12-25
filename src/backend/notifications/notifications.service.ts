@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Resend } from 'resend';
 import { Twilio } from 'twilio';
 import { SettingsService } from '../settings/settings.service';
+import { maskEmail, maskPhone } from '../common/pii';
 
 @Injectable()
 export class NotificationsService {
@@ -11,10 +12,11 @@ export class NotificationsService {
 
   async sendEmail(to: string, subject: string, htmlContent: string) {
     const apiKey = await this.settingsService.getSecret('resendApiKey');
+    const maskedTo = maskEmail(to);
 
     if (!apiKey) {
       this.logger.warn(
-        `Email simulation to ${to} (No API key). Subject: ${subject}`,
+        `Email simulation to ${maskedTo} (No API key). Subject: ${subject}`,
       );
       return;
     }
@@ -31,15 +33,15 @@ export class NotificationsService {
 
       if (error) {
         this.logger.error(
-          `Resend API Error when sending to ${to}: ${error.message}`,
+          `Resend API Error when sending to ${maskedTo}: ${error.message}`,
         );
         return;
       }
 
-      this.logger.log(`Email sent successfully to ${to}: ${data?.id}`);
+      this.logger.log(`Email sent successfully to ${maskedTo}: ${data?.id}`);
       return data;
     } catch (error) {
-      this.logger.error(`Failed to send email to ${to}`, error);
+      this.logger.error(`Failed to send email to ${maskedTo}`, error);
     }
   }
 
@@ -49,10 +51,11 @@ export class NotificationsService {
       await this.settingsService.getSecret('twilioAuthToken');
     const twilioPhone =
       await this.settingsService.getValue('twilioPhoneNumber');
+    const maskedTo = maskPhone(to);
 
     if (!twilioSid || !twilioAuthToken || !twilioPhone) {
       this.logger.warn(
-        `SMS simulation to ${to} (No Twilio config). Message: ${message}`,
+        `SMS simulation to ${maskedTo} (No Twilio config). Length: ${message.length}`,
       );
       return;
     }
@@ -64,10 +67,10 @@ export class NotificationsService {
         from: twilioPhone,
         to: to,
       });
-      this.logger.log(`SMS sent successfully to ${to}: ${response.sid}`);
+      this.logger.log(`SMS sent successfully to ${maskedTo}: ${response.sid}`);
       return response;
     } catch (error) {
-      this.logger.error(`Failed to send SMS to ${to}`, error);
+      this.logger.error(`Failed to send SMS to ${maskedTo}`, error);
     }
   }
 }

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { RepairOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { projectCustomerForRole } from '../common/pii';
 
 const POLISH_MONTHS_SHORT = [
   'Sty',
@@ -21,15 +22,18 @@ const POLISH_MONTHS_SHORT = [
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStats() {
+  async getStats(user?: { sub: string; role: string }) {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const mechanicFilter =
+      user?.role === 'MECHANIC' ? { assignedMechanicId: user.sub } : {};
 
     const activeWhere = {
       status: {
         notIn: ['COMPLETED', 'DELIVERED', 'CANCELLED'] as RepairOrderStatus[],
       },
+      ...mechanicFilter,
     };
 
     const [
@@ -57,17 +61,19 @@ export class DashboardService {
           status: { in: ['COMPLETED', 'DELIVERED'] },
           completedAt: { gte: startOfMonth },
           finalCost: { not: null },
+          ...mechanicFilter,
         },
         select: { finalCost: true },
       }),
       this.prisma.repairOrder.findMany({
         take: 5,
         orderBy: { updatedAt: 'desc' },
+        where: mechanicFilter,
         include: { customer: true, vehicle: true },
       }),
       this.prisma.repairOrder.groupBy({
         by: ['status'],
-        where: { deletedAt: null },
+        where: { deletedAt: null, ...mechanicFilter },
         _count: { _all: true },
       }),
       this.prisma.repairOrder.findMany({
@@ -75,6 +81,7 @@ export class DashboardService {
           status: { in: ['COMPLETED', 'DELIVERED'] },
           completedAt: { gte: sixMonthsAgo },
           finalCost: { not: null },
+          ...mechanicFilter,
         },
         select: { finalCost: true, completedAt: true },
       }),
@@ -93,6 +100,9 @@ export class DashboardService {
         where: {
           startTime: { gte: new Date(now.getTime() - 3600000) },
           status: { in: ['SCHEDULED', 'CONFIRMED', 'IN_PROGRESS'] },
+          ...(user?.role === 'MECHANIC'
+            ? { assignedMechanicId: user.sub }
+            : {}),
         },
         take: 5,
         orderBy: { startTime: 'asc' },
@@ -171,7 +181,10 @@ export class DashboardService {
       activeSuppliersCount,
       ordersByStatus,
       monthlyRevenueSeries: monthlyBuckets,
-      upcomingAppointments,
+      upcomingAppointments: upcomingAppointments.map((appointment) => ({
+        ...appointment,
+        customer: projectCustomerForRole(appointment.customer, user?.role),
+      })),
       recentActivity: recentActivity.map((order) => ({
         id: order.id,
         title: order.vehicle

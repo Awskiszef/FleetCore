@@ -28,6 +28,24 @@ import { FILE_STORAGE } from './storage.service';
 import type { FileStorage } from './storage.service';
 import { AttachmentEntityType } from '@prisma/client';
 import { extname } from 'path';
+import { buildContentDisposition } from '../common/content-disposition';
+
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+] as const;
+
+const ALLOWED_EXTENSIONS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.pdf',
+  '.doc',
+  '.docx',
+]);
 
 export function checkMagicBytes(buffer: Buffer, mimeType: string): boolean {
   if (buffer.length < 4) return false;
@@ -68,14 +86,13 @@ export class AttachmentsController {
       storage: memoryStorage(),
       limits: { fileSize: 5 * 1024 * 1024 },
       fileFilter: (req, file, cb) => {
-        const allowedMimeTypes = [
-          'image/jpeg',
-          'image/png',
-          'application/pdf',
-          'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ];
-        if (!allowedMimeTypes.includes(file.mimetype)) {
+        const extension = extname(file.originalname).toLowerCase();
+        if (
+          !ALLOWED_MIME_TYPES.includes(
+            file.mimetype as (typeof ALLOWED_MIME_TYPES)[number],
+          ) ||
+          !ALLOWED_EXTENSIONS.has(extension)
+        ) {
           return cb(new Error('Niedozwolony format pliku'), false);
         }
         cb(null, true);
@@ -140,12 +157,15 @@ export class AttachmentsController {
     }
 
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = extname(file.originalname);
+    const ext = extname(file.originalname).toLowerCase();
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+      throw new BadRequestException('Niedozwolone rozszerzenie pliku');
+    }
     const storedFileName = `${entityType.toLowerCase()}_${entityId}_${uniqueSuffix}${ext}`;
 
     await this.storage.save(file, storedFileName);
 
-    return this.attachmentsService.create({
+    const created = await this.attachmentsService.create({
       entityType,
       entityId,
       originalFileName: file.originalname,
@@ -153,22 +173,51 @@ export class AttachmentsController {
       mimeType: file.mimetype,
       size: file.size,
     });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: req.user?.sub,
+        action: 'UPLOAD_ATTACHMENT',
+        entity: 'Attachment',
+        entityId: created.id,
+        newValues: {
+          entityType,
+          entityId,
+          mimeType: file.mimetype,
+          size: file.size,
+        } as any,
+      },
+    });
+
+    return created;
   }
 
   @Get('entity/:entityType/:entityId')
-  findByEntity(
+  async findByEntity(
     @Param('entityType') entityType: AttachmentEntityType,
     @Param('entityId') entityId: string,
+    @Req() req: any,
   ) {
+    await this.assertCanAccessEntity(entityType, entityId, req.user);
     return this.attachmentsService.findByEntity(entityType, entityId);
   }
 
   @Get(':id/content')
-  async download(@Param('id') id: string, @Res() res: Response) {
+  async download(
+    @Param('id') id: string,
+    @Res() res: Response,
+    @Req() req: any,
+  ) {
     const attachment = await this.attachmentsService.findOne(id);
     if (!attachment) {
       throw new HttpException('Plik nie istnieje', HttpStatus.NOT_FOUND);
     }
+
+    await this.assertCanAccessEntity(
+      attachment.entityType,
+      attachment.entityId,
+      req.user,
+    );
 
     const fileExists = await this.storage.exists(attachment.storedFileName);
     if (!fileExists) {
@@ -178,14 +227,77 @@ export class AttachmentsController {
       );
     }
 
+    await this.prisma.auditLog.create({
+      data: {
+        userId: req.user?.sub,
+        action: 'DOWNLOAD_ATTACHMENT',
+        entity: 'Attachment',
+        entityId: attachment.id,
+        newValues: {
+          entityType: attachment.entityType,
+          entityId: attachment.entityId,
+        } as any,
+      },
+    });
+
     const stream = await this.storage.open(attachment.storedFileName);
 
     res.set({
       'Content-Type': attachment.mimeType,
-      'Content-Disposition': `inline; filename="${attachment.originalFileName}"`,
+      'Content-Disposition': buildContentDisposition(
+        attachment.originalFileName,
+        'inline',
+      ),
+      'X-Content-Type-Options': 'nosniff',
     });
 
     stream.pipe(res);
+  }
+
+  private async assertCanAccessEntity(
+    entityType: AttachmentEntityType,
+    entityId: string,
+    user?: { sub?: string; role?: string },
+  ) {
+    if (user?.role !== 'MECHANIC') {
+      return;
+    }
+
+    if (entityType === AttachmentEntityType.REPAIR_ORDER) {
+      const order = await this.prisma.repairOrder.findUnique({
+        where: { id: entityId },
+      });
+      if (!order || order.assignedMechanicId !== user.sub) {
+        throw new ForbiddenException(
+          'Nie możesz przeglądać załączników nieswojego zlecenia',
+        );
+      }
+      return;
+    }
+
+    if (entityType === AttachmentEntityType.VEHICLE_INTAKE) {
+      const intake = await this.prisma.vehicleIntake.findUnique({
+        where: { id: entityId },
+      });
+      if (!intake) {
+        throw new ForbiddenException(
+          'Nie możesz przeglądać załączników nieswojego zlecenia',
+        );
+      }
+      const order = await this.prisma.repairOrder.findUnique({
+        where: { id: intake.repairOrderId },
+      });
+      if (!order || order.assignedMechanicId !== user.sub) {
+        throw new ForbiddenException(
+          'Nie możesz przeglądać załączników nieswojego zlecenia',
+        );
+      }
+      return;
+    }
+
+    throw new ForbiddenException(
+      'Mechanik może przeglądać wyłącznie załączniki przypisanych zleceń',
+    );
   }
 
   @Delete(':id')

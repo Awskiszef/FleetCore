@@ -7,7 +7,7 @@ import '../lib/api-interceptor'; // Import interceptor
 import { User } from '@/types/models';
 interface AuthContextType {
   user: User | null;
-  login: (token: string, user?: User) => void;
+  login: (user?: User) => void;
   logout: () => void;
   isLoading: boolean;
 }
@@ -22,18 +22,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const checkAuth = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        setIsLoading(false);
-        if (pathname !== '/login') {
-          router.push('/login');
-        }
-        return;
-      }
-
       try {
-        // Interceptor will automatically attach token
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/auth/me`);
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/auth/me`, {
+          credentials: 'include',
+        });
         if (res.ok) {
           const userData = await res.json();
           setUser(userData);
@@ -45,14 +37,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             router.push('/');
           }
         } else if (res.status === 403) {
-          // Nie usuwamy tokenu w przypadku 403 (np. konieczność zmiany hasła na innym endpoincie)
           if (pathname !== '/change-password') router.push('/change-password');
         } else {
-          throw new Error('Invalid token');
+          setUser(null);
+          if (pathname !== '/login') {
+            router.push('/login');
+          }
         }
       } catch (e) {
         console.error('Session expired', e);
-        localStorage.removeItem('token');
+        setUser(null);
         if (pathname !== '/login') {
           router.push('/login');
         }
@@ -64,8 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     checkAuth();
   }, [pathname, router]);
 
-  const login = async (token: string, userData?: User) => {
-    localStorage.setItem('token', token);
+  const login = async (userData?: User) => {
     if (userData) {
       setUser(userData);
       if (userData.mustChangePassword) {
@@ -76,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else {
       try {
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` }
+          credentials: 'include',
         });
         if (res.ok) {
           const fetchedData = await res.json();
@@ -91,14 +84,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           router.push('/');
         }
-      } catch (e) {
+      } catch {
         router.push('/');
       }
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
+  const logout = async () => {
+    try {
+      await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch {
+      // Ignore network errors during logout; cookie clearing is best-effort.
+    }
     setUser(null);
     router.push('/login');
   };

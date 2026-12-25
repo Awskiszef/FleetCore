@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/contexts/AuthContext";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,8 +9,6 @@ import { CarFront, Lock } from "lucide-react";
 import { toast } from "sonner";
 
 export default function ChangePasswordPage() {
-  const { user } = useAuth();
-  const router = useRouter();
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -22,32 +18,23 @@ export default function ChangePasswordPage() {
     setIsLoading(true);
 
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/auth/change-password`, {
         method: "POST",
+        credentials: "include",
         headers: { 
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` 
         },
         body: JSON.stringify({ oldPassword, newPassword }),
       });
 
       if (res.ok) {
-        const data = await res.json();
-        
-        if (typeof data.access_token === 'string' && data.access_token.length > 0) {
-          localStorage.setItem('token', data.access_token);
-          toast.success("Hasło zostało zmienione pomyślnie!");
-          // The token is swapped, now we can force a full reload to let AuthContext initialize with the new token
-          window.location.href = '/fleet';
-        } else {
-          toast.error("Błąd uwierzytelnienia: brak prawidłowego tokena po zmianie hasła.");
-        }
+        toast.success("Hasło zostało zmienione pomyślnie!");
+        window.location.href = '/fleet';
       } else {
         const errorData = await res.json().catch(() => ({}));
         toast.error(errorData.message || "Wystąpił błąd podczas zmiany hasła.");
       }
-    } catch (err) {
+    } catch {
       toast.error("Błąd połączenia z serwerem.");
     } finally {
       setIsLoading(false);

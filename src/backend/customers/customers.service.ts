@@ -11,6 +11,7 @@ import { GusLookupService } from './gus.service';
 import { addressForWrite, readAddress } from '../common/address';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
+import { omitInvoiceForMechanic, projectCustomerForRole } from '../common/pii';
 
 function contactName(
   data: UpdateCustomerDto,
@@ -48,13 +49,26 @@ export class CustomersService {
     private gusLookupService: GusLookupService,
   ) {}
 
-  async create(data: CreateCustomerDto) {
-    return this.prisma.customer.create({
+  async create(data: CreateCustomerDto, userId?: string) {
+    const created = await this.prisma.customer.create({
       data: { ...data, ...contactName(data), ...addressForWrite(data) },
     });
+    await this.prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'CREATE_CUSTOMER',
+        entity: 'Customer',
+        entityId: created.id,
+        newValues: { fullName: created.fullName } as any,
+      },
+    });
+    return created;
   }
 
-  async findAll(query?: PaginationQueryDto) {
+  async findAll(
+    query?: PaginationQueryDto,
+    user?: { sub: string; role: string },
+  ) {
     const page = query?.page || 1;
     const limit = query?.limit || 20;
     const skip = (page - 1) * limit;
@@ -73,6 +87,11 @@ export class CustomersService {
     }
 
     const where: Prisma.CustomerWhereInput = {};
+    if (user?.role === 'MECHANIC') {
+      where.repairOrders = {
+        some: { assignedMechanicId: user.sub, deletedAt: null },
+      };
+    }
     if (query?.search) {
       where.OR = [
         { fullName: { contains: query.search, mode: 'insensitive' } },
@@ -97,14 +116,19 @@ export class CustomersService {
     ]);
 
     return createPaginatedResponse(
-      data.map((customer) => ({ ...customer, ...readAddress(customer) })),
+      data.map((customer) =>
+        projectCustomerForRole(
+          { ...customer, ...readAddress(customer) },
+          user?.role,
+        ),
+      ),
       total,
       page,
       limit,
     );
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: { sub: string; role: string }) {
     const customer = await this.prisma.customer.findUnique({
       where: { id },
       include: {
@@ -112,13 +136,34 @@ export class CustomersService {
         repairOrders: true,
       },
     });
-    return customer && { ...customer, ...readAddress(customer) };
+    if (!customer) {
+      return null;
+    }
+    if (user?.role === 'MECHANIC') {
+      const assigned = customer.repairOrders.some(
+        (order) => order.assignedMechanicId === user.sub,
+      );
+      if (!assigned) {
+        throw new NotFoundException('Nie znaleziono klienta.');
+      }
+    }
+    const withAddress = { ...customer, ...readAddress(customer) };
+    if (user?.role === 'MECHANIC') {
+      return {
+        ...projectCustomerForRole(withAddress, user.role),
+        vehicles: customer.vehicles,
+        repairOrders: customer.repairOrders
+          .filter((order) => order.assignedMechanicId === user.sub)
+          .map((order) => omitInvoiceForMechanic(order, user.role)),
+      };
+    }
+    return withAddress;
   }
 
-  async update(id: string, data: UpdateCustomerDto) {
+  async update(id: string, data: UpdateCustomerDto, userId?: string) {
     const previous = await this.prisma.customer.findUnique({ where: { id } });
     if (!previous) throw new NotFoundException('Nie znaleziono klienta.');
-    return this.prisma.customer.update({
+    const updated = await this.prisma.customer.update({
       where: { id },
       data: {
         ...data,
@@ -126,12 +171,32 @@ export class CustomersService {
         ...addressForWrite(data, previous),
       },
     });
+    await this.prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'UPDATE_CUSTOMER',
+        entity: 'Customer',
+        entityId: id,
+        oldValues: { fullName: previous.fullName } as any,
+        newValues: { fullName: updated.fullName } as any,
+      },
+    });
+    return updated;
   }
 
-  async remove(id: string) {
-    return this.prisma.customer.delete({
+  async remove(id: string, userId?: string) {
+    const deleted = await this.prisma.customer.delete({
       where: { id },
     });
+    await this.prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'DELETE_CUSTOMER',
+        entity: 'Customer',
+        entityId: id,
+      },
+    });
+    return deleted;
   }
 
   async fetchNip(nip: string) {

@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async search(rawQuery: string, userRole?: string) {
+  async search(rawQuery: string, userRole?: string, userId?: string) {
     const q = (rawQuery || '').trim();
     if (q.length < 2) {
       return {
@@ -19,24 +19,46 @@ export class SearchService {
     }
 
     const canViewParts = userRole !== 'RECEPTIONIST';
+    const isMechanic = userRole === 'MECHANIC';
 
     const [customers, vehicles, orders, parts, suppliers, appointments] =
       await Promise.all([
         this.prisma.customer.findMany({
           where: {
-            OR: [
-              { fullName: { contains: q, mode: 'insensitive' } },
-              { companyName: { contains: q, mode: 'insensitive' } },
-              { nip: { contains: q, mode: 'insensitive' } },
-              { phone: { contains: q, mode: 'insensitive' } },
-              { email: { contains: q, mode: 'insensitive' } },
-            ],
+            ...(isMechanic && userId
+              ? {
+                  repairOrders: {
+                    some: { assignedMechanicId: userId, deletedAt: null },
+                  },
+                }
+              : {}),
+            OR: isMechanic
+              ? [
+                  { fullName: { contains: q, mode: 'insensitive' } },
+                  { companyName: { contains: q, mode: 'insensitive' } },
+                ]
+              : [
+                  { fullName: { contains: q, mode: 'insensitive' } },
+                  { companyName: { contains: q, mode: 'insensitive' } },
+                  { nip: { contains: q, mode: 'insensitive' } },
+                  { phone: { contains: q, mode: 'insensitive' } },
+                  { email: { contains: q, mode: 'insensitive' } },
+                ],
           },
           take: 5,
-          select: { id: true, fullName: true, companyName: true, nip: true },
+          select: isMechanic
+            ? { id: true, fullName: true, companyName: true }
+            : { id: true, fullName: true, companyName: true, nip: true },
         }),
         this.prisma.vehicle.findMany({
           where: {
+            ...(isMechanic && userId
+              ? {
+                  repairOrders: {
+                    some: { assignedMechanicId: userId, deletedAt: null },
+                  },
+                }
+              : {}),
             OR: [
               { make: { contains: q, mode: 'insensitive' } },
               { model: { contains: q, mode: 'insensitive' } },
@@ -55,6 +77,7 @@ export class SearchService {
         }),
         this.prisma.repairOrder.findMany({
           where: {
+            ...(isMechanic && userId ? { assignedMechanicId: userId } : {}),
             OR: [
               { reportedIssue: { contains: q, mode: 'insensitive' } },
               {
@@ -72,7 +95,9 @@ export class SearchService {
             id: true,
             status: true,
             reportedIssue: true,
-            vehicle: { select: { make: true, model: true, licensePlate: true } },
+            vehicle: {
+              select: { make: true, model: true, licensePlate: true },
+            },
             customer: { select: { fullName: true } },
           },
         }),
@@ -108,6 +133,7 @@ export class SearchService {
         }),
         this.prisma.appointment.findMany({
           where: {
+            ...(isMechanic && userId ? { assignedMechanicId: userId } : {}),
             OR: [
               { title: { contains: q, mode: 'insensitive' } },
               { bayName: { contains: q, mode: 'insensitive' } },

@@ -2,17 +2,9 @@ export async function downloadAuthenticatedFile(
     url: string,
     filename: string,
 ): Promise<void> {
-    const token = localStorage.getItem("token");
-
-    if (!token) {
-        throw new Error("Brak tokenu autoryzacyjnego.");
-    }
-
     const response = await fetch(url, {
         method: "GET",
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
+        credentials: "include",
     });
 
     if (!response.ok) {

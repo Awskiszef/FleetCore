@@ -9,8 +9,8 @@ export class SearchController {
   @Get()
   search(
     @Query('q') q: string,
-    @Request() req: ExpressRequest & { user?: { role?: string } },
+    @Request() req: ExpressRequest & { user?: { role?: string; sub?: string } },
   ) {
-    return this.searchService.search(q, req.user?.role);
+    return this.searchService.search(q, req.user?.role, req.user?.sub);
   }
 }

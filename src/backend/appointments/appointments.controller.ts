@@ -25,8 +25,12 @@ export class AppointmentsController {
     @Query('to') to?: string,
     @Query('status') status?: string,
     @Query('mechanicId') mechanicId?: string,
+    @Request() req?: ExpressRequest & { user?: { sub: string; role: string } },
   ) {
-    return this.appointmentsService.findAll({ from, to, status, mechanicId });
+    return this.appointmentsService.findAll(
+      { from, to, status, mechanicId },
+      req?.user,
+    );
   }
 
   @Get('mechanics')
@@ -35,8 +39,11 @@ export class AppointmentsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.appointmentsService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+  ) {
+    return this.appointmentsService.findOne(id, req.user);
   }
 
   @Post()

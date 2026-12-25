@@ -74,17 +74,22 @@ export class IntakesController {
   }
 
   @Get('repair-order/:id')
-  findByRepairOrder(@Param('id') id: string) {
-    return this.intakesService.findByRepairOrder(id);
+  findByRepairOrder(@Param('id') id: string, @Req() req: any) {
+    return this.intakesService.findByRepairOrder(id, req.user);
   }
 
   @Get(':id/pdf')
-  generatePdf(@Param('id') id: string, @Res() res: Response) {
+  async generatePdf(
+    @Param('id') id: string,
+    @Res() res: Response,
+    @Req() req: any,
+  ) {
+    await this.intakesService.findOne(id, req.user);
     return this.intakesService.generatePdf(id, res);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.intakesService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: any) {
+    return this.intakesService.findOne(id, req.user);
   }
 }

@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
+import { projectCustomerForRole } from '../common/pii';
 import { CreateEstimateDto } from './dto/create-estimate.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
@@ -100,7 +106,11 @@ export class EstimatesService {
     return created;
   }
 
-  async findAllByRepairOrder(repairOrderId: string) {
+  async findAllByRepairOrder(
+    repairOrderId: string,
+    user?: { sub: string; role: string },
+  ) {
+    await this.assertMechanicOrderAccess(repairOrderId, user);
     return this.prisma.estimate.findMany({
       where: { repairOrderId },
       include: {
@@ -111,7 +121,7 @@ export class EstimatesService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: { sub: string; role: string }) {
     const estimate = await this.prisma.estimate.findUnique({
       where: { id },
       include: {
@@ -120,7 +130,36 @@ export class EstimatesService {
       },
     });
     if (!estimate) throw new NotFoundException('Nie znaleziono kosztorysu.');
-    return estimate;
+    await this.assertMechanicOrderAccess(estimate.repairOrderId, user);
+    return {
+      ...estimate,
+      repairOrder: estimate.repairOrder
+        ? {
+            ...estimate.repairOrder,
+            customer: projectCustomerForRole(
+              estimate.repairOrder.customer,
+              user?.role,
+            ),
+          }
+        : estimate.repairOrder,
+    };
+  }
+
+  private async assertMechanicOrderAccess(
+    repairOrderId: string,
+    user?: { sub: string; role: string },
+  ) {
+    if (user?.role !== 'MECHANIC') {
+      return;
+    }
+    const order = await this.prisma.repairOrder.findUnique({
+      where: { id: repairOrderId },
+    });
+    if (!order || order.assignedMechanicId !== user.sub) {
+      throw new ForbiddenException(
+        'Mechanik może przeglądać kosztorysy tylko przypisanych zleceń.',
+      );
+    }
   }
 
   async updateStatus(id: string, status: EstimateStatus, userId?: string) {
@@ -213,7 +252,9 @@ export class EstimatesService {
     return deleted;
   }
 
-  async buildPdfBuffer(id: string): Promise<{ buffer: Buffer; shortId: string }> {
+  async buildPdfBuffer(
+    id: string,
+  ): Promise<{ buffer: Buffer; shortId: string }> {
     const estimate = await this.findOne(id);
 
     let companySettings: Record<string, string> = {};
@@ -365,7 +406,10 @@ export class EstimatesService {
     );
     const totalVat = roundCurrency(totalGross - totalNet);
 
-    const vatByRate = new Map<string, { net: number; vat: number; gross: number }>();
+    const vatByRate = new Map<
+      string,
+      { net: number; vat: number; gross: number }
+    >();
     for (const item of estimate.items) {
       const rateKey = `${Number(item.taxRate).toFixed(0)}%`;
       const net = Number(item.totalNet);
@@ -553,17 +597,55 @@ export class EstimatesService {
                         widths: [40, 68, 68, 68],
                         body: [
                           [
-                            { text: 'Stawka', fontSize: 8, bold: true, color: '#475569' },
-                            { text: 'Netto', fontSize: 8, bold: true, color: '#475569', alignment: 'right' },
-                            { text: 'VAT', fontSize: 8, bold: true, color: '#475569', alignment: 'right' },
-                            { text: 'Brutto', fontSize: 8, bold: true, color: '#475569', alignment: 'right' },
+                            {
+                              text: 'Stawka',
+                              fontSize: 8,
+                              bold: true,
+                              color: '#475569',
+                            },
+                            {
+                              text: 'Netto',
+                              fontSize: 8,
+                              bold: true,
+                              color: '#475569',
+                              alignment: 'right',
+                            },
+                            {
+                              text: 'VAT',
+                              fontSize: 8,
+                              bold: true,
+                              color: '#475569',
+                              alignment: 'right',
+                            },
+                            {
+                              text: 'Brutto',
+                              fontSize: 8,
+                              bold: true,
+                              color: '#475569',
+                              alignment: 'right',
+                            },
                           ],
                           ...Array.from(vatByRate.entries()).map<TableCell[]>(
                             ([rate, sums]) => [
                               { text: rate, fontSize: 8, color: '#334155' },
-                              { text: formatPlCurrency(sums.net), fontSize: 8, color: '#334155', alignment: 'right' },
-                              { text: formatPlCurrency(sums.vat), fontSize: 8, color: '#334155', alignment: 'right' },
-                              { text: formatPlCurrency(sums.gross), fontSize: 8, color: '#334155', alignment: 'right' },
+                              {
+                                text: formatPlCurrency(sums.net),
+                                fontSize: 8,
+                                color: '#334155',
+                                alignment: 'right',
+                              },
+                              {
+                                text: formatPlCurrency(sums.vat),
+                                fontSize: 8,
+                                color: '#334155',
+                                alignment: 'right',
+                              },
+                              {
+                                text: formatPlCurrency(sums.gross),
+                                fontSize: 8,
+                                color: '#334155',
+                                alignment: 'right',
+                              },
                             ],
                           ),
                         ],
