@@ -7,6 +7,9 @@ a projekt stosuje [Semantic Versioning](https://semver.org/lang/pl/).
 
 ## [Unreleased]
 
+### Added
+- Nowe logo FleetCore: favicon i ikona aplikacji, jasny lockup w PDF kosztorysów i protokołów przyjęcia oraz w e-mailach, ciemny lockup w sidebarze, logowaniu i zmianie hasła.
+
 ## [2.0.0] - 2026-12-25
 
 ### Added

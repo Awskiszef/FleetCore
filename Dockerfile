@@ -24,6 +24,7 @@ COPY --from=builder --chown=node:node /app/next.config.ts ./
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
 COPY --from=builder --chown=node:node /app/.next ./.next
+# public/ zawiera favicon oraz logo FleetCore używane w UI i generatorze PDF
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/prisma ./prisma
 COPY --chown=node:node scripts/docker-entrypoint.sh ./docker-entrypoint.sh

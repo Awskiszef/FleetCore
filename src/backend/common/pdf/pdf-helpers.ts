@@ -1,6 +1,7 @@
 import pdfMake from 'pdfmake';
-import type { TFontDictionary } from 'pdfmake/interfaces';
+import type { Content, TFontDictionary } from 'pdfmake/interfaces';
 import * as path from 'path';
+import { getFleetCoreLightLogoDataUrl } from '../brand-assets';
 
 let fontsConfigured = false;
 
@@ -55,4 +56,55 @@ export function formatPlDateTime(date: Date | string): string {
     minute: '2-digit',
     timeZone: 'Europe/Warsaw',
   });
+}
+
+export function buildPdfBrandHeader(options: {
+  titleStack: Content[];
+  companyLines: Content[];
+}): Content {
+  const logoDataUrl = getFleetCoreLightLogoDataUrl();
+  const companyColumn =
+    options.companyLines.length > 0
+      ? [
+          {
+            width: logoDataUrl ? ('*' as const) : 190,
+            alignment: 'right' as const,
+            stack: options.companyLines,
+          },
+        ]
+      : [];
+
+  if (!logoDataUrl) {
+    return {
+      columns: [
+        {
+          width: '*',
+          stack: options.titleStack,
+        },
+        ...companyColumn,
+      ],
+      margin: [0, 0, 0, 14],
+    };
+  }
+
+  return {
+    stack: [
+      {
+        columns: [
+          {
+            image: logoDataUrl,
+            width: 150,
+          },
+          ...(companyColumn.length > 0
+            ? companyColumn
+            : [{ width: '*', text: '' }]),
+        ],
+        margin: [0, 0, 0, 10],
+      },
+      {
+        stack: options.titleStack,
+      },
+    ],
+    margin: [0, 0, 0, 14],
+  };
 }
