@@ -67,7 +67,8 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto) {
-    const { password, mustChangePassword: _ignored, ...userData } = dto;
+    const { password, mustChangePassword, ...userData } = dto;
+    void mustChangePassword;
     const email = userData.email.trim().toLowerCase();
 
     if (!password) {
@@ -132,7 +133,6 @@ export class UsersService {
   async resetPassword(
     id: string,
     temporaryPassword: string,
-    _mustChangePassword: boolean = true,
     reqUser?: { id: string; role: string },
   ) {
     const user = await this.prisma.user.findUnique({ where: { id } });

@@ -15,7 +15,7 @@ function sanitize(value: unknown): unknown {
     return value;
   }
 
-  const proto = Object.getPrototypeOf(value);
+  const proto: unknown = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) {
     return value;
   }
@@ -41,7 +41,7 @@ export function responseContainsSensitiveField(value: unknown): boolean {
   if (typeof value !== 'object') {
     return false;
   }
-  const proto = Object.getPrototypeOf(value);
+  const proto: unknown = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) {
     return false;
   }

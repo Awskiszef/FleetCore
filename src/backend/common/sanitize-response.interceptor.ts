@@ -13,6 +13,8 @@ export class SanitizeResponseInterceptor implements NestInterceptor {
     _context: ExecutionContext,
     next: CallHandler,
   ): Observable<unknown> {
-    return next.handle().pipe(map((data) => stripSensitiveFields(data)));
+    return next
+      .handle()
+      .pipe(map((data: unknown) => stripSensitiveFields(data)));
   }
 }

@@ -74,6 +74,8 @@ export function omitInvoiceForMechanic<T extends Record<string, unknown>>(
   if (role !== 'MECHANIC') {
     return order;
   }
-  const { invoiceId: _invoiceId, invoiceUrl: _invoiceUrl, ...rest } = order;
-  return rest as T;
+  const rest = { ...order };
+  delete rest.invoiceId;
+  delete rest.invoiceUrl;
+  return rest;
 }

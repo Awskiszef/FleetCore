@@ -48,7 +48,6 @@ export class UsersController {
     return this.usersService.resetPassword(
       id,
       body.temporaryPassword,
-      true,
       req.user,
     );
   }

@@ -114,8 +114,9 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractToken(request: AuthenticatedRequest): string | undefined {
-    const cookieToken = request.cookies?.[ACCESS_TOKEN_COOKIE];
-    if (cookieToken) {
+    const cookies = request.cookies as Record<string, unknown> | undefined;
+    const cookieToken = cookies?.[ACCESS_TOKEN_COOKIE];
+    if (typeof cookieToken === 'string' && cookieToken.length > 0) {
       return cookieToken;
     }
     const [type, token] = request.headers.authorization?.split(' ') ?? [];
