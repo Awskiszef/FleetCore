@@ -70,7 +70,7 @@ export function Header({ onMenuClick }: HeaderProps) {
     if (!isSearchOpen) return;
     const trimmed = query.trim();
     if (trimmed.length < 2) {
-      setResults(EMPTY_RESULTS);
+      void Promise.resolve().then(() => setResults(EMPTY_RESULTS));
       return;
     }
 

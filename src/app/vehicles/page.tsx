@@ -43,7 +43,17 @@ export default function VehiclesPage() {
   const [customersList, setCustomersList] = useState<CustomerOption[]>([]);
   const [isCepikOpen, setIsCepikOpen] = useState(false);
   const [isCepikLoading, setIsCepikLoading] = useState(false);
-  const [cepikResults, setCepikResults] = useState<any[]>([]);
+  type CepikSpec = {
+    id?: string;
+    make?: string;
+    model?: string;
+    productionYear?: number;
+    engine?: string;
+    horsepower?: number;
+    fuelType?: string;
+    bodyType?: string;
+  };
+  const [cepikResults, setCepikResults] = useState<CepikSpec[]>([]);
   const [cepikQuery, setCepikQuery] = useState({
     make: "",
     model: "",
@@ -87,14 +97,14 @@ export default function VehiclesPage() {
   const fetchCustomersForDropdown = async () => {
     try {
       const result = await apiClient.getCustomers({ limit: 100 });
-      setCustomersList(result.data.map((c: any) => ({ id: c.id, fullName: c.fullName })));
+      setCustomersList(result.data.map((c) => ({ id: c.id, fullName: c.fullName })));
     } catch (error) {
       console.error("Failed to fetch customers list");
     }
   };
 
   useEffect(() => {
-    fetchVehicles();
+    void Promise.resolve().then(() => fetchVehicles());
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {
@@ -249,7 +259,7 @@ export default function VehiclesPage() {
     }
   };
 
-  const applyCepikSpec = (spec: any) => {
+  const applyCepikSpec = (spec: CepikSpec) => {
     fetchCustomersForDropdown();
     setFormData((prev) => ({
       ...prev,

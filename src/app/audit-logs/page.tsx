@@ -53,7 +53,7 @@ export default function AuditLogsPage() {
   };
 
   useEffect(() => {
-    fetchLogs();
+    void Promise.resolve().then(() => fetchLogs());
   }, [page, entityFilter, isAdminOrOwner]);
 
   useEffect(() => {

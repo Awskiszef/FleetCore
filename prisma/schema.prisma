@@ -101,6 +101,7 @@ model Vehicle {
 
   @@index([vin])
   @@index([licensePlate])
+  @@index([customerId])
 }
 
 model RepairOrder {
@@ -135,6 +136,9 @@ model RepairOrder {
   appointments       Appointment[]
 
   @@index([status])
+  @@index([customerId])
+  @@index([vehicleId])
+  @@index([assignedMechanicId])
 }
 
 model RepairOrderPart {
@@ -172,6 +176,7 @@ model Part {
 
   @@index([oemNumber])
   @@index([aftermarketNumber])
+  @@index([supplierId])
 }
 
 enum AttachmentEntityType {
@@ -190,6 +195,8 @@ model Attachment {
   mimeType         String
   size             Int
   createdAt        DateTime             @default(now())
+
+  @@index([entityType, entityId])
 }
 
 model Setting {
@@ -234,6 +241,8 @@ model FleetVehicleLog {
   provider       String?
   notes          String?
   createdAt      DateTime     @default(now())
+
+  @@index([fleetVehicleId])
 }
 
 model AuditLog {
@@ -247,6 +256,9 @@ model AuditLog {
   ipAddress String?
   userAgent String?
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
 }
 
 enum InventoryTransactionType {
@@ -345,6 +357,8 @@ model Estimate {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   deletedAt       DateTime?
+
+  @@index([repairOrderId])
 }
 
 enum EstimateItemType {

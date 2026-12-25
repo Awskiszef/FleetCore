@@ -153,12 +153,12 @@ export default function InventoryPage() {
   };
 
   useEffect(() => {
-    fetchParts();
+    void Promise.resolve().then(() => fetchParts());
   }, [searchParams]);
 
   useEffect(() => {
     if (activeTab === "history") {
-      fetchTransactions();
+      void Promise.resolve().then(() => fetchTransactions());
     }
   }, [activeTab, txPage, txTypeFilter]);
 

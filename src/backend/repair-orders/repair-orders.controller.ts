@@ -1,4 +1,3 @@
-// Trigger IDE TS Server reload
 import {
   Controller,
   Get,
@@ -10,18 +9,22 @@ import {
   HttpException,
   HttpStatus,
   Query,
-  UseGuards,
   Request,
   Res,
+  ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import type { Request as ExpressRequest } from 'express';
+import type { Response } from 'express';
 import { Roles } from '../auth/roles.decorator';
 import { RepairOrdersService } from './repair-orders.service';
 import { InfaktService } from '../infakt/infakt.service';
-import { Prisma } from '@prisma/client';
 import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
 import { UpdateRepairOrderDto } from './dto/update-repair-order.dto';
+import { CreateInvoiceDto } from './dto/create-invoice.dto';
+import { UpdateInvoiceStatusDto } from './dto/update-invoice-status.dto';
+import { AddRepairOrderPartDto } from './dto/add-repair-order-part.dto';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 @Controller('repair-orders')
 export class RepairOrdersController {
@@ -34,7 +37,7 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async create(
     @Body() createRepairOrderDto: CreateRepairOrderDto,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return await this.repairOrdersService.create(
       createRepairOrderDto,
@@ -45,7 +48,7 @@ export class RepairOrdersController {
   @Get()
   findAll(
     @Query() query: PaginationQueryDto,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.repairOrdersService.findAll(query, req.user);
   }
@@ -65,13 +68,9 @@ export class RepairOrdersController {
       );
     }
 
-    // 1. Fetch invoices from inFakt for the month
     const infaktInvoices = await this.infaktService.getInvoicesByMonth(y, m);
-
-    // 2. Find matching invoiced repair orders in our database (no 20-item pagination limit)
     const orders = await this.repairOrdersService.findAllInvoiced();
 
-    // 3. Filter inFakt invoices to only those that have a matching repair order
     const result = [];
     for (const inv of infaktInvoices) {
       const matchingOrder = orders.find(
@@ -89,10 +88,7 @@ export class RepairOrdersController {
   }
 
   @Get(':id')
-  findOne(
-    @Param('id') id: string,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
-  ) {
+  findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.repairOrdersService.findOne(id, req.user);
   }
 
@@ -100,25 +96,25 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async createInvoice(
     @Param('id') id: string,
-    @Body() body: { status?: string },
-    @Request() req: ExpressRequest & { user?: any },
+    @Body() body: CreateInvoiceDto,
+    @Request() req: AuthenticatedRequest,
   ) {
-    // 1. Pobierz dane zlecenia (wraz z klientem i pojazdem)
     const order = await this.repairOrdersService.findOne(id);
     if (!order)
       throw new HttpException('Nie znaleziono zlecenia', HttpStatus.NOT_FOUND);
+    if (order.invoiceId) {
+      throw new ConflictException('Do tego zlecenia wystawiono już fakturę.');
+    }
     if (!order.customer)
       throw new HttpException(
         'Zlecenie nie ma przypisanego klienta',
         HttpStatus.BAD_REQUEST,
       );
 
-    // 2. Znajdź lub utwórz klienta w inFakcie
     const clientId = await this.infaktService.findOrCreateClient(
       order.customer,
     );
 
-    // 3. Wystaw fakturę
     const orderWithStatus = {
       ...order,
       invoiceStatus: body?.status || 'draft',
@@ -128,7 +124,6 @@ export class RepairOrdersController {
       clientId,
     );
 
-    // 4. Zapisz ID i UUID w bazie danych
     const invoiceUrl = `https://www.infakt.pl/faktury/${invoice.uuid}/drukuj.pdf`;
 
     const updatedOrder = await this.repairOrdersService.update(id, {
@@ -149,7 +144,7 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async updateInvoiceStatus(
     @Param('id') id: string,
-    @Body() body: { status: string },
+    @Body() body: UpdateInvoiceStatusDto,
   ) {
     const order = await this.repairOrdersService.findOne(id);
     if (!order || !order.invoiceId) {
@@ -169,8 +164,13 @@ export class RepairOrdersController {
     if (!order || !order.invoiceId) {
       return { exists: false };
     }
-    const exists = await this.infaktService.checkInvoiceExists(order.invoiceId);
-    if (!exists) {
+    const status = await this.infaktService.checkInvoiceExists(order.invoiceId);
+    if (status === 'error') {
+      throw new ServiceUnavailableException(
+        'Nie udało się sprawdzić faktury w inFakt. Spróbuj ponownie później.',
+      );
+    }
+    if (status === 'not_found') {
       await this.repairOrdersService.update(id, {
         invoiceId: null,
         invoiceUrl: null,
@@ -182,7 +182,7 @@ export class RepairOrdersController {
 
   @Get(':id/invoice-pdf')
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
-  async downloadInvoicePdf(@Param('id') id: string, @Res() res: any) {
+  async downloadInvoicePdf(@Param('id') id: string, @Res() res: Response) {
     const order = await this.repairOrdersService.findOne(id);
     if (!order || !order.invoiceId) {
       return res.status(404).send('Brak faktury');
@@ -209,7 +209,7 @@ export class RepairOrdersController {
   async update(
     @Param('id') id: string,
     @Body() updateRepairOrderDto: UpdateRepairOrderDto,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return await this.repairOrdersService.update(
       id,
@@ -224,8 +224,13 @@ export class RepairOrdersController {
   async remove(@Param('id') id: string) {
     try {
       return await this.repairOrdersService.remove(id);
-    } catch (error: any) {
-      if (error.code === 'P2003') {
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2003'
+      ) {
         throw new HttpException(
           'Foreign key constraint violated',
           HttpStatus.CONFLICT,
@@ -239,8 +244,8 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST', 'MECHANIC')
   async addPart(
     @Param('id') id: string,
-    @Body() data: { partId: string; quantity: number },
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Body() data: AddRepairOrderPartDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.repairOrdersService.addPart(
       id,
@@ -256,7 +261,7 @@ export class RepairOrdersController {
   async removePart(
     @Param('id') id: string,
     @Param('partId') partId: string,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.repairOrdersService.removePart(
       id,

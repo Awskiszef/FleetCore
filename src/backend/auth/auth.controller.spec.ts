@@ -30,6 +30,9 @@ describe('AuthController', () => {
       findByEmail: jest.fn(),
       findById: jest.fn(),
       findSafeById: jest.fn(),
+      bumpTokenVersion: jest
+        .fn()
+        .mockResolvedValue({ id: 'user-1', tokenVersion: 1 }),
     };
     prismaService = {
       user: {
@@ -63,7 +66,7 @@ describe('AuthController', () => {
   it('Normalizuje adres e-mail podczas logowania', async () => {
     const mockUser = { id: 'u-1', email: 'admin@test.pl' };
     authService.validateUser.mockResolvedValue(mockUser);
-    authService.login.mockResolvedValue({
+    authService.login.mockReturnValue({
       access_token: 'fake-token',
       user: mockUser,
     });
@@ -97,7 +100,7 @@ describe('AuthController', () => {
     (bcrypt.compare as jest.Mock).mockResolvedValue(true);
     (bcrypt.hash as jest.Mock).mockResolvedValue('newHash');
 
-    authService.login.mockResolvedValue({
+    authService.login.mockReturnValue({
       access_token: 'new-token',
       user: { id: 'user-1', mustChangePassword: false },
     });
@@ -123,9 +126,45 @@ describe('AuthController', () => {
     });
     expect(result).toEqual({
       message: 'Hasło zmienione pomyślnie',
-      access_token: 'new-token',
       user: { id: 'user-1', mustChangePassword: false },
     });
+    expect(result).not.toHaveProperty('access_token');
     expect(result.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('logowanie zwraca tylko użytkownika i ustawia cookie', async () => {
+    const mockUser = { id: 'u-1', email: 'admin@test.pl' };
+    authService.validateUser.mockResolvedValue(mockUser);
+    authService.login.mockReturnValue({
+      access_token: 'fake-token',
+      user: mockUser,
+    });
+
+    const result = await controller.login(
+      { email: 'admin@test.pl', password: 'secret' },
+      mockRes as any,
+    );
+
+    expect(result).toEqual({ user: mockUser });
+    expect(result).not.toHaveProperty('access_token');
+    expect(mockRes.cookie).toHaveBeenCalled();
+  });
+
+  it('wylogowanie unieważnia token i czyści cookie', async () => {
+    const result = await controller.logout(
+      { user: { sub: 'user-1' } } as any,
+      mockRes as any,
+    );
+
+    expect(usersService.bumpTokenVersion).toHaveBeenCalledWith('user-1');
+    expect(mockRes.clearCookie).toHaveBeenCalled();
+    expect(result).toEqual({ message: 'Wylogowano' });
+  });
+
+  it('logowanie nie maskuje błędów bazy jako 401', async () => {
+    authService.validateUser.mockRejectedValue(new Error('db down'));
+    await expect(
+      controller.login({ email: 'a@b.pl', password: 'x' }, mockRes as any),
+    ).rejects.toThrow('db down');
   });
 });

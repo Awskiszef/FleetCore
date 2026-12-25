@@ -43,6 +43,9 @@ describe('IntakesService & IntakesController (Nieedytowalny protokół + zdjęci
         create: jest.fn(),
         delete: jest.fn(),
       },
+      repairOrder: {
+        findUnique: jest.fn(),
+      },
       attachment: {
         findMany: jest.fn().mockResolvedValue([]),
         deleteMany: jest.fn(),
@@ -215,5 +218,44 @@ describe('IntakesService & IntakesController (Nieedytowalny protokół + zdjęci
     expect(serialized).toContain('data:image/png;base64,');
     expect(serialized).toContain('"width":150');
     expect(serialized).toContain('Podpis klienta');
+  });
+
+  it('ukrywa NIP, telefon i e-mail klienta w PDF protokołu dla mechanika', async () => {
+    prisma.vehicleIntake.findUnique.mockResolvedValue({
+      id: 'intake-1',
+      repairOrderId: '48eeb3d9-3ca5-4de6-92a0-46581cb303fb',
+      createdAt: new Date('2026-12-25T10:00:00Z'),
+      mileage: 45200,
+      fuelLevel: 75,
+      damages: 'Rysa',
+      equipment: 'Lewarek',
+      createdByUser: { fullName: 'Jan Nowak' },
+      repairOrder: {
+        reportedIssue: 'Stuki',
+        customer: {
+          fullName: 'Kamil Łabudda',
+          nip: '5261040567',
+          phone: '+48 600 700 800',
+          email: 'kamil@example.com',
+        },
+        vehicle: { make: 'BMW', model: 'X5', licensePlate: 'WI 12345' },
+      },
+    });
+    prisma.repairOrder.findUnique.mockResolvedValue({
+      id: '48eeb3d9-3ca5-4de6-92a0-46581cb303fb',
+      assignedMechanicId: 'mech-1',
+    });
+    prisma.attachment.findMany.mockResolvedValue([]);
+
+    await service.buildPdfBuffer('intake-1', {
+      sub: 'mech-1',
+      role: 'MECHANIC',
+    });
+
+    const serialized = JSON.stringify(mockCreatePdf.mock.calls[0][0]);
+    expect(serialized).toContain('Kamil Łabudda');
+    expect(serialized).not.toContain('5261040567');
+    expect(serialized).not.toContain('600 700 800');
+    expect(serialized).not.toContain('kamil@example.com');
   });
 });

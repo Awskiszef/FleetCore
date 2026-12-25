@@ -43,6 +43,11 @@ echo "Applying user tokenVersion for session revocation..."
   --file prisma/migrations/20261225210000_token_version/migration.sql \
   --schema prisma/schema.prisma
 
+echo "Applying query performance indexes..."
+./node_modules/.bin/prisma db execute \
+  --file prisma/migrations/20261225220000_query_indexes/migration.sql \
+  --schema prisma/schema.prisma
+
 echo "Applying database check constraints..."
 node prisma/add-constraints.js
 

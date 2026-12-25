@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, Search, FileText, Calendar, Wrench } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -35,14 +35,19 @@ export default function RepairOrdersPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customersList, setCustomersList] = useState<Customer[]>([]);
   const [vehiclesList, setVehiclesList] = useState<Vehicle[]>([]);
-  const [filteredVehicles, setFilteredVehicles] = useState<Vehicle[]>([]);
-
   const [formData, setFormData] = useState({
     customerId: "",
     vehicleId: "",
     reportedIssue: "",
     estimatedCost: ""
   });
+  const filteredVehicles = useMemo(
+    () =>
+      formData.customerId
+        ? vehiclesList.filter((v) => v.customerId === formData.customerId)
+        : vehiclesList,
+    [formData.customerId, vehiclesList],
+  );
 
   const fetchOrders = async () => {
     try {
@@ -72,7 +77,7 @@ export default function RepairOrdersPage() {
   };
 
   useEffect(() => {
-    fetchOrders();
+    void Promise.resolve().then(() => fetchOrders());
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {
@@ -93,17 +98,13 @@ export default function RepairOrdersPage() {
     router.replace(`${pathname}?${params.toString()}`);
   };
 
-  // Update available vehicles when customer changes
   useEffect(() => {
-    if (formData.customerId) {
-      setFilteredVehicles(vehiclesList.filter((v: any) => v.customerId === formData.customerId));
-      // Auto-select first vehicle if any
-      const matching = vehiclesList.filter((v: any) => v.customerId === formData.customerId);
-      if (matching.length === 1 && formData.vehicleId === "") {
-        setFormData(prev => ({ ...prev, vehicleId: matching[0].id }));
-      }
-    } else {
-      setFilteredVehicles(vehiclesList);
+    if (!formData.customerId) return;
+    const matching = vehiclesList.filter((v) => v.customerId === formData.customerId);
+    if (matching.length === 1 && formData.vehicleId === "") {
+      void Promise.resolve().then(() =>
+        setFormData((prev) => ({ ...prev, vehicleId: matching[0].id })),
+      );
     }
   }, [formData.customerId, vehiclesList, formData.vehicleId]);
 
@@ -163,7 +164,7 @@ export default function RepairOrdersPage() {
 
       const responseText = await response.text();
 
-      let responseData: any = null;
+      let responseData: { message?: string } | null = null;
 
       if (responseText.trim()) {
         try {

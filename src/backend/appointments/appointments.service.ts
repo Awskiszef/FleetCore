@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { projectCustomerForRole } from '../common/pii';
+import { toInputJson } from '../common/prisma-json';
 
 @Injectable()
 export class AppointmentsService {
@@ -55,12 +56,12 @@ export class AppointmentsService {
         action: 'CREATE_APPOINTMENT',
         entity: 'Appointment',
         entityId: appointment.id,
-        newValues: {
+        newValues: toInputJson({
           title: appointment.title,
           startTime: appointment.startTime,
           endTime: appointment.endTime,
           bayName: appointment.bayName,
-        } as any,
+        }),
       },
     });
 
@@ -207,14 +208,14 @@ export class AppointmentsService {
         action: 'UPDATE_APPOINTMENT',
         entity: 'Appointment',
         entityId: id,
-        oldValues: {
+        oldValues: toInputJson({
           status: existing.status,
           startTime: existing.startTime,
-        } as any,
-        newValues: {
+        }),
+        newValues: toInputJson({
           status: updated.status,
           startTime: updated.startTime,
-        } as any,
+        }),
       },
     });
 
@@ -236,6 +237,16 @@ export class AppointmentsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.appointment.updateMany({
+        where: { id: appointment.id, repairOrderId: null },
+        data: { status: AppointmentStatus.IN_PROGRESS },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException(
+          'Do tej wizyty zostało już utworzone zlecenie naprawy.',
+        );
+      }
+
       const order = await tx.repairOrder.create({
         data: {
           customerId: appointment.customerId!,
@@ -271,7 +282,7 @@ export class AppointmentsService {
           action: 'CONVERT_APPOINTMENT_TO_ORDER',
           entity: 'Appointment',
           entityId: appointment.id,
-          newValues: { repairOrderId: order.id } as any,
+          newValues: toInputJson({ repairOrderId: order.id }),
         },
       });
 

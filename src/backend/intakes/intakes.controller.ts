@@ -22,6 +22,7 @@ import { CreateIntakeDto } from './dto/create-intake.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('intakes')
@@ -50,11 +51,11 @@ export class IntakesController {
   create(
     @Body() createIntakeDto: CreateIntakeDto,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
   ) {
     return this.intakesService.create(
       createIntakeDto,
-      req.user.sub,
+      req.user!.sub,
       files ?? [],
     );
   }
@@ -74,7 +75,7 @@ export class IntakesController {
   }
 
   @Get('repair-order/:id')
-  findByRepairOrder(@Param('id') id: string, @Req() req: any) {
+  findByRepairOrder(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     return this.intakesService.findByRepairOrder(id, req.user);
   }
 
@@ -82,14 +83,14 @@ export class IntakesController {
   async generatePdf(
     @Param('id') id: string,
     @Res() res: Response,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
   ) {
     await this.intakesService.findOne(id, req.user);
-    return this.intakesService.generatePdf(id, res);
+    return this.intakesService.generatePdf(id, res, req.user);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @Req() req: any) {
+  findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     return this.intakesService.findOne(id, req.user);
   }
 }

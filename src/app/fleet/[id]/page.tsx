@@ -103,7 +103,7 @@ export default function FleetVehicleProfilePage() {
   };
 
   useEffect(() => {
-    fetchVehicle();
+    void Promise.resolve().then(() => fetchVehicle());
   }, [vehicleId]);
 
   const handleAddLog = async (e: React.FormEvent) => {
@@ -290,7 +290,7 @@ export default function FleetVehicleProfilePage() {
         
         {vehicle.logs.length === 0 ? (
           <div className="text-center p-12 bg-zinc-900/30 rounded-xl border border-dashed border-zinc-800">
-            <p className="text-zinc-500">Brak historii. Kliknij "Dodaj wpis", aby zapisać tankowanie lub serwis.</p>
+            <p className="text-zinc-500">Brak historii. Kliknij &quot;Dodaj wpis&quot;, aby zapisać tankowanie lub serwis.</p>
           </div>
         ) : (
           <div className="relative border-l border-zinc-800 ml-4 space-y-8 pb-4">

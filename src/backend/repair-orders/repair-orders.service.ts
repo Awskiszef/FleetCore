@@ -13,6 +13,9 @@ import { createPaginatedResponse } from '../common/pagination/paginated-response
 import { USER_PUBLIC_SELECT } from '../common/user-select';
 import { omitInvoiceForMechanic, projectCustomerForRole } from '../common/pii';
 import { escapeHtml } from '../common/html-escape';
+import { toInputJson } from '../common/prisma-json';
+import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
+import { UpdateRepairOrderDto } from './dto/update-repair-order.dto';
 
 const TRANSITIONS: Record<RepairOrderStatus, RepairOrderStatus[]> = {
   NEW: ['WAITING', 'DIAGNOSING', 'CANCELLED'],
@@ -34,7 +37,7 @@ export class RepairOrdersService {
     private notificationsService: NotificationsService,
   ) {}
 
-  async create(data: Prisma.RepairOrderUncheckedCreateInput, userId?: string) {
+  async create(data: CreateRepairOrderDto, userId?: string) {
     const order = await this.prisma.repairOrder.create({ data });
     await this.prisma.repairOrderHistory.create({
       data: {
@@ -149,7 +152,12 @@ export class RepairOrdersService {
 
   async update(
     id: string,
-    data: Prisma.RepairOrderUncheckedUpdateInput,
+    data: UpdateRepairOrderDto & {
+      invoiceId?: string | null;
+      invoiceUrl?: string | null;
+      inventoryFinalizedAt?: Date;
+      completedAt?: Date;
+    },
     userId?: string,
     userRole?: string,
   ) {
@@ -206,7 +214,7 @@ export class RepairOrdersService {
 
       // State machine logic
       if (finalData.status && finalData.status !== existingOrder.status) {
-        const newStatus = finalData.status as RepairOrderStatus;
+        const newStatus = finalData.status;
 
         if (!TRANSITIONS[existingOrder.status].includes(newStatus)) {
           throw new BadRequestException(
@@ -236,7 +244,11 @@ export class RepairOrdersService {
 
         // Handle COMPLETED: finalize inventory
         if (newStatus === 'COMPLETED') {
-          if (!existingOrder.inventoryFinalizedAt) {
+          const claimed = await tx.repairOrder.updateMany({
+            where: { id, inventoryFinalizedAt: null },
+            data: { inventoryFinalizedAt: new Date() },
+          });
+          if (claimed.count === 1) {
             for (const p of existingOrder.parts) {
               await tx.part.update({
                 where: { id: p.partId },
@@ -283,7 +295,7 @@ export class RepairOrdersService {
         const newFinal = new Prisma.Decimal(
           labor + partsCost * (1 + margin / 100),
         );
-        finalData.finalCost = newFinal;
+        finalData.finalCost = Number(newFinal);
       }
 
       // Update Order
@@ -368,10 +380,11 @@ export class RepairOrdersService {
     return this.projectOrderForRole(updatedOrder, userRole);
   }
 
-  private projectOrderForRole<T extends Record<string, any>>(
-    order: T,
-    role?: string,
-  ): T {
+  private projectOrderForRole<
+    T extends {
+      customer?: Parameters<typeof projectCustomerForRole>[0];
+    } & Record<string, unknown>,
+  >(order: T, role?: string): T {
     const projected = {
       ...order,
       customer: projectCustomerForRole(order.customer, role),
@@ -536,19 +549,24 @@ export class RepairOrdersService {
       );
     }
 
-    const link = await this.prisma.repairOrderPart.findUnique({
-      where: {
-        repairOrderId_partId: { repairOrderId: orderId, partId: partId },
-      },
-    });
-    if (!link) return;
+    await this.prisma.$transaction(async (tx) => {
+      const link = await tx.repairOrderPart.findUnique({
+        where: {
+          repairOrderId_partId: { repairOrderId: orderId, partId: partId },
+        },
+      });
+      if (!link) return;
 
-    await this.prisma.$transaction([
-      this.prisma.part.update({
+      const deleted = await tx.repairOrderPart.deleteMany({
+        where: { id: link.id },
+      });
+      if (deleted.count !== 1) return;
+
+      await tx.part.update({
         where: { id: partId },
         data: { reservedQuantity: { decrement: link.quantity } },
-      }),
-      this.prisma.inventoryTransaction.create({
+      });
+      await tx.inventoryTransaction.create({
         data: {
           partId: partId,
           type: 'UNRESERVE',
@@ -557,11 +575,8 @@ export class RepairOrdersService {
           userId: userId,
           notes: 'Anulowanie rezerwacji z zlecenia',
         },
-      }),
-      this.prisma.repairOrderPart.delete({
-        where: { id: link.id },
-      }),
-    ]);
+      });
+    });
 
     await this.recalculateCost(orderId);
     return true;
@@ -604,7 +619,7 @@ export class RepairOrdersService {
         entity: 'RepairOrder',
         entityId: orderId,
         userId: userId,
-        newValues: { invoiceId } as any,
+        newValues: toInputJson({ invoiceId }),
       },
     });
   }

@@ -62,7 +62,7 @@ export default function FleetPage() {
   };
 
   useEffect(() => {
-    fetchVehicles();
+    void Promise.resolve().then(() => fetchVehicles());
   }, []);
 
   const handleAddVehicle = async (e: React.FormEvent) => {

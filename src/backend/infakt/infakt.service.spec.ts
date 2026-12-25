@@ -68,7 +68,7 @@ describe('InfaktService (stawki VAT, zwolnienie zw i ryczałt)', () => {
           },
         ],
       }),
-    } as Response);
+    });
 
     // 2. Pierwsza próba POST /invoices.json ze stawką "23" -> błąd services.tax (konto nievatowca)
     fetchSpy.mockResolvedValueOnce({
@@ -80,7 +80,7 @@ describe('InfaktService (stawki VAT, zwolnienie zw i ryczałt)', () => {
           'services.tax': ['Proszę wybrać poprawną stawkę podatkową.'],
         },
       }),
-    } as Response);
+    });
 
     // 3. Automatyczna druga próba POST /invoices.json ze stawką "zw" + vat_exemption_reason: 1 + flat_rate_tax_symbol: "8.5" -> sukces!
     fetchSpy.mockResolvedValueOnce({
@@ -90,7 +90,7 @@ describe('InfaktService (stawki VAT, zwolnienie zw i ryczałt)', () => {
         id: 102999001,
         uuid: 'uuid-faktura-zw-1',
       }),
-    } as Response);
+    });
 
     const result = await service.createInvoice(
       {
@@ -128,7 +128,7 @@ describe('InfaktService (stawki VAT, zwolnienie zw i ryczałt)', () => {
       ok: true,
       status: 201,
       json: async () => ({ id: 555, uuid: 'uuid-555' }),
-    } as Response);
+    });
 
     const res = await service.createInvoice(
       {
@@ -155,5 +155,25 @@ describe('InfaktService (stawki VAT, zwolnienie zw i ryczałt)', () => {
       service.createInvoice({ finalCost: 0, estimatedCost: 0 }, 123),
     ).rejects.toThrow(HttpException);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('checkInvoiceExists zwraca exists przy HTTP 200', async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200 });
+    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe('exists');
+  });
+
+  it('checkInvoiceExists zwraca not_found tylko przy HTTP 404', async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 404 });
+    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe(
+      'not_found',
+    );
+  });
+
+  it('checkInvoiceExists zwraca error przy 5xx i błędach sieci', async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 503 });
+    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe('error');
+
+    fetchSpy.mockRejectedValueOnce(new Error('network'));
+    await expect(service.checkInvoiceExists('inv-1')).resolves.toBe('error');
   });
 });

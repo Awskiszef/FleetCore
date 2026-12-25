@@ -8,14 +8,21 @@ import { toast } from "sonner";
 import { downloadAuthenticatedFile } from "@/lib/download-auth-file";
 
 export default function InvoicesPage() {
-  const [invoices, setInvoices] = useState<any[]>([]);
+  type InvoiceRow = {
+    infaktInvoice: {
+      id: string | number;
+      number?: string;
+      invoice_date?: string;
+      client_company_name?: string;
+      gross_price: number;
+      status?: string;
+    };
+    repairOrder: { id: string };
+  };
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [currentDate, setCurrentDate] = useState(new Date());
-
-  useEffect(() => {
-    fetchInvoices();
-  }, [currentDate]);
 
   const fetchInvoices = async () => {
     setIsLoading(true);
@@ -40,6 +47,10 @@ export default function InvoicesPage() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    void Promise.resolve().then(() => fetchInvoices());
+  }, [currentDate]);
 
   const handleDownloadInvoice = async (orderId: string) => {
     setDownloadingId(orderId);
@@ -158,7 +169,7 @@ export default function InvoicesPage() {
                   </td>
                 </tr>
               ) : (
-                invoices.map((invData: any) => {
+                invoices.map((invData) => {
                   const inv = invData.infaktInvoice;
                   const order = invData.repairOrder;
                   return (
@@ -183,7 +194,7 @@ export default function InvoicesPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-center">
-                        {getStatusBadge(inv.status)}
+                        {getStatusBadge(inv.status || "draft")}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Button

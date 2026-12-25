@@ -15,6 +15,54 @@ interface InvoiceAttemptOptions {
   flatRateSymbol?: string | null;
 }
 
+interface InfaktServiceItem {
+  tax_symbol?: string | number | null;
+  flat_rate_tax_symbol?: string | number | null;
+}
+
+export interface InfaktInvoiceEntity {
+  id: number;
+  uuid?: string;
+  client_country?: string | null;
+  vat_exemption_reason?: number | string | null;
+  services?: InfaktServiceItem[];
+}
+
+interface InfaktListResponse {
+  entities?: InfaktInvoiceEntity[];
+}
+
+interface InfaktClientEntity {
+  id: number;
+}
+
+interface InfaktClientListResponse {
+  entities?: InfaktClientEntity[];
+}
+
+interface InfaktErrorBody {
+  error?: string;
+  errors?: Record<string, unknown>;
+}
+
+export interface InfaktInvoiceOrderInput {
+  finalCost?: unknown;
+  estimatedCost?: unknown;
+  laborCost?: unknown;
+  invoiceStatus?: string;
+  parts?: Array<{ priceAtUsage?: unknown; quantity?: unknown }>;
+  vehicle?: {
+    make?: string | null;
+    model?: string | null;
+    licensePlate?: string | null;
+  } | null;
+  customer?: {
+    nip?: string | null;
+  } | null;
+}
+
+export type InvoiceExistence = 'exists' | 'not_found' | 'error';
+
 const VAT_DIVISORS: Record<string, number> = {
   '23': 1.23,
   '8': 1.08,
@@ -24,6 +72,14 @@ const VAT_DIVISORS: Record<string, number> = {
   zw: 1,
   np: 1,
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  return (await response.json()) as unknown;
+}
 
 @Injectable()
 export class InfaktService {
@@ -66,17 +122,15 @@ export class InfaktService {
         };
       }
 
-      const data = await response.json();
-      const entities: any[] = Array.isArray(data?.entities)
-        ? data.entities
-        : [];
+      const data = (await readJson(response)) as InfaktListResponse;
+      const entities = Array.isArray(data.entities) ? data.entities : [];
 
       let domesticTaxSymbol: string | null = null;
       let vatExemptionReason: number | null = null;
       let flatRateSymbol: string | null = null;
 
       for (const inv of entities) {
-        const firstService = Array.isArray(inv?.services)
+        const firstService = Array.isArray(inv.services)
           ? inv.services[0]
           : null;
 
@@ -84,12 +138,12 @@ export class InfaktService {
           flatRateSymbol = String(firstService.flat_rate_tax_symbol);
         }
 
-        const isDomestic = !inv?.client_country || inv.client_country === 'PL';
+        const isDomestic = !inv.client_country || inv.client_country === 'PL';
         if (isDomestic && !domesticTaxSymbol && firstService?.tax_symbol) {
           domesticTaxSymbol = String(firstService.tax_symbol);
           if (
-            inv?.vat_exemption_reason !== null &&
-            inv?.vat_exemption_reason !== undefined
+            inv.vat_exemption_reason !== null &&
+            inv.vat_exemption_reason !== undefined
           ) {
             const parsedReason = Number(inv.vat_exemption_reason);
             if (Number.isInteger(parsedReason) && parsedReason > 0) {
@@ -112,7 +166,6 @@ export class InfaktService {
     }
   }
 
-  // 1. Znajdź lub utwórz klienta
   async findOrCreateClient(customerData: Partial<Customer>): Promise<number> {
     const address = readAddress(customerData);
     const rawNip = String(customerData.nip || '')
@@ -131,7 +184,8 @@ export class InfaktService {
     const fullName = String(customerData.fullName || '').trim();
     const nameParts = fullName.split(/\s+/).filter(Boolean);
     const firstName = customerData.firstName || nameParts[0] || 'Klient';
-    const lastName = customerData.lastName || nameParts.slice(1).join(' ') || '-';
+    const lastName =
+      customerData.lastName || nameParts.slice(1).join(' ') || '-';
 
     const clientPayload = {
       client: {
@@ -166,8 +220,8 @@ export class InfaktService {
           `${this.apiUrl}/clients.json?q[company_name_or_nip_eq]=${encodeURIComponent(cleanNip)}`,
           { headers },
         );
-        const data = await response.json();
-        if (data?.entities?.length > 0) {
+        const data = (await readJson(response)) as InfaktClientListResponse;
+        if (data.entities && data.entities.length > 0) {
           clientId = data.entities[0].id;
         }
       } catch (e) {
@@ -189,14 +243,14 @@ export class InfaktService {
       });
 
       if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
+        const err = await readJson(response).catch(() => ({}));
         throw new HttpException(
           `Błąd podczas tworzenia klienta w inFakt: ${this.formatInfaktError(err)}`,
           HttpStatus.BAD_REQUEST,
         );
       }
 
-      const data = await response.json();
+      const data = (await readJson(response)) as InfaktClientEntity;
       clientId = data.id;
     }
 
@@ -210,7 +264,7 @@ export class InfaktService {
     return clientId;
   }
 
-  private resolveOrderTotalGross(orderData: any): number {
+  private resolveOrderTotalGross(orderData: InfaktInvoiceOrderInput): number {
     if (orderData.finalCost !== null && orderData.finalCost !== undefined) {
       const val = Number(orderData.finalCost);
       if (Number.isFinite(val) && val > 0) return val;
@@ -225,7 +279,7 @@ export class InfaktService {
 
     const partsTotal = Array.isArray(orderData.parts)
       ? orderData.parts.reduce(
-          (sum: number, p: any) =>
+          (sum: number, p) =>
             sum + Number(p.priceAtUsage || 0) * Number(p.quantity || 1),
           0,
         )
@@ -234,10 +288,9 @@ export class InfaktService {
     return Number.isFinite(combined) ? combined : 0;
   }
 
-  private isTaxValidationError(err: any): boolean {
-    const errors = err?.errors;
-    if (!errors || typeof errors !== 'object') return false;
-    return Object.keys(errors).some(
+  private isTaxValidationError(err: unknown): boolean {
+    if (!isRecord(err) || !isRecord(err.errors)) return false;
+    return Object.keys(err.errors).some(
       (key) =>
         key.includes('tax') ||
         key.includes('vat_exemption') ||
@@ -245,22 +298,25 @@ export class InfaktService {
     );
   }
 
-  private formatInfaktError(err: any): string {
+  private formatInfaktError(err: unknown): string {
     if (!err || typeof err !== 'object') {
-      return String(err || 'Nieznany błąd API inFakt');
+      return 'Nieznany błąd API inFakt';
     }
-    if (err.errors && typeof err.errors === 'object') {
-      const details = Object.entries(err.errors)
+    const body = err as InfaktErrorBody;
+    if (body.errors && typeof body.errors === 'object') {
+      const details = Object.entries(body.errors)
         .map(([field, msgs]) => {
-          const text = Array.isArray(msgs) ? msgs.join(', ') : String(msgs);
+          const text = Array.isArray(msgs)
+            ? msgs.map((m) => String(m)).join(', ')
+            : String(msgs);
           return `${field}: ${text}`;
         })
         .join('; ');
       if (details) {
-        return `${err.error || 'Błąd walidacji'} (${details})`;
+        return `${body.error || 'Błąd walidacji'} (${details})`;
       }
     }
-    return err.error || JSON.stringify(err);
+    return body.error || JSON.stringify(err);
   }
 
   private buildInvoicePayload(
@@ -276,7 +332,7 @@ export class InfaktService {
     const divisor = VAT_DIVISORS[attempt.taxSymbol] ?? 1;
     const unitNetGrosze = Math.round((baseFields.finalCost / divisor) * 100);
 
-    const serviceItem: Record<string, any> = {
+    const serviceItem: Record<string, string | number> = {
       name: baseFields.serviceName,
       tax_symbol: attempt.taxSymbol,
       unit_net_price: unitNetGrosze,
@@ -288,7 +344,7 @@ export class InfaktService {
       serviceItem.flat_rate_tax_symbol = attempt.flatRateSymbol;
     }
 
-    const invoice: Record<string, any> = {
+    const invoice: Record<string, unknown> = {
       kind: 'vat',
       payment_method: 'transfer',
       client_id: baseFields.clientId,
@@ -306,9 +362,8 @@ export class InfaktService {
     return { invoice };
   }
 
-  // 2. Wystaw fakturę
   async createInvoice(
-    orderData: any,
+    orderData: InfaktInvoiceOrderInput,
     clientId: number,
   ): Promise<{ id: number; uuid: string }> {
     const finalCost = this.resolveOrderTotalGross(orderData);
@@ -364,9 +419,9 @@ export class InfaktService {
     }
 
     const headers = await this.getHeaders();
-    const publicSettings = await this.settingsService
+    const publicSettings: Record<string, string> = await this.settingsService
       .getPublicSettings()
-      .catch(() => ({} as Record<string, string>));
+      .catch(() => ({}));
 
     const configuredVatRate = (publicSettings.infaktVatRate || 'auto').trim();
     const configuredFlatRate = (publicSettings.infaktFlatRate || 'auto').trim();
@@ -459,7 +514,7 @@ export class InfaktService {
       finalCost,
     };
 
-    let lastError: any = null;
+    let lastError: unknown = null;
 
     for (let idx = 0; idx < attempts.length; idx++) {
       const attempt = attempts[idx];
@@ -472,14 +527,17 @@ export class InfaktService {
       });
 
       if (response.ok) {
-        const data = await response.json();
+        const data = (await readJson(response)) as {
+          id: number;
+          uuid: string;
+        };
         return {
           id: data.id,
           uuid: data.uuid,
         };
       }
 
-      const err = await response.json().catch(() => ({}));
+      const err = await readJson(response).catch(() => ({}));
       lastError = err;
 
       const hasMoreAttempts = idx < attempts.length - 1;
@@ -487,8 +545,10 @@ export class InfaktService {
         break;
       }
 
+      const errorDetails =
+        isRecord(err) && 'errors' in err ? JSON.stringify(err.errors) : '';
       this.logger.warn(
-        `Próba wystawienia faktury w inFakt ze stawką VAT="${attempt.taxSymbol}" / ryczałt="${attempt.flatRateSymbol ?? 'brak'}" odrzucona (${JSON.stringify(err?.errors)}). Próbuję kolejnego wariantu podatkowego...`,
+        `Próba wystawienia faktury w inFakt ze stawką VAT="${attempt.taxSymbol}" / ryczałt="${attempt.flatRateSymbol ?? 'brak'}" odrzucona (${errorDetails}). Próbuję kolejnego wariantu podatkowego...`,
       );
     }
 
@@ -498,7 +558,6 @@ export class InfaktService {
     );
   }
 
-  // Zmień status faktury
   async updateInvoiceStatus(invoiceId: string, status: string): Promise<void> {
     const response = await fetch(`${this.apiUrl}/invoices/${invoiceId}.json`, {
       method: 'PUT',
@@ -507,7 +566,7 @@ export class InfaktService {
     });
 
     if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
+      const err = await readJson(response).catch(() => ({}));
       throw new HttpException(
         `Błąd podczas zmiany statusu faktury: ${this.formatInfaktError(err)}`,
         HttpStatus.BAD_REQUEST,
@@ -515,8 +574,7 @@ export class InfaktService {
     }
   }
 
-  // 3. Sprawdź czy faktura istnieje
-  async checkInvoiceExists(invoiceId: string): Promise<boolean> {
+  async checkInvoiceExists(invoiceId: string): Promise<InvoiceExistence> {
     try {
       const response = await fetch(
         `${this.apiUrl}/invoices/${invoiceId}.json`,
@@ -524,13 +582,14 @@ export class InfaktService {
           headers: await this.getHeaders(),
         },
       );
-      return response.ok;
+      if (response.ok) return 'exists';
+      if (response.status === 404) return 'not_found';
+      return 'error';
     } catch {
-      return false;
+      return 'error';
     }
   }
 
-  // 4. Pobierz PDF
   async downloadInvoicePdf(invoiceId: string): Promise<ArrayBuffer> {
     const response = await fetch(
       `${this.apiUrl}/invoices/${invoiceId}/pdf.json?document_type=original`,
@@ -547,8 +606,10 @@ export class InfaktService {
     return await response.arrayBuffer();
   }
 
-  // 5. Pobierz listę faktur z danego miesiąca
-  async getInvoicesByMonth(year: number, month: number): Promise<any[]> {
+  async getInvoicesByMonth(
+    year: number,
+    month: number,
+  ): Promise<InfaktInvoiceEntity[]> {
     const startDate = new Date(year, month - 1, 1).toISOString().split('T')[0];
     const endDate = new Date(year, month, 0).toISOString().split('T')[0];
 
@@ -566,7 +627,7 @@ export class InfaktService {
       );
     }
 
-    const data = await response.json();
+    const data = (await readJson(response)) as InfaktListResponse;
     return data.entities || [];
   }
 }

@@ -1,7 +1,8 @@
 import { Controller, Get, Patch, Body, Request } from '@nestjs/common';
-import type { Request as ExpressRequest } from 'express';
 import { SettingsService } from './settings.service';
 import { Roles } from '../auth/roles.decorator';
+import { UpdateSettingsDto } from './dto/update-settings.dto';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 @Controller('settings')
 export class SettingsController {
@@ -22,14 +23,23 @@ export class SettingsController {
   @Patch()
   @Roles('OWNER')
   upsert(
-    @Body() data: Record<string, string>,
-    @Request() req: ExpressRequest & { user?: any },
+    @Body() data: UpdateSettingsDto,
+    @Request() req: AuthenticatedRequest,
   ) {
+    const payload: Record<string, string> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (typeof value === 'string') {
+        payload[key] = value;
+      }
+    }
     const auditMeta = {
       userId: req.user?.sub,
       ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : undefined,
     };
-    return this.settingsService.upsert(data, auditMeta);
+    return this.settingsService.upsert(payload, auditMeta);
   }
 }

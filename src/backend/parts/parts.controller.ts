@@ -6,8 +6,6 @@ import {
   Patch,
   Param,
   Delete,
-  HttpException,
-  HttpStatus,
   Query,
   Request,
 } from '@nestjs/common';
@@ -15,7 +13,9 @@ import { Roles } from '../auth/roles.decorator';
 import { PartsService } from './parts.service';
 import { CreatePartDto } from './dto/create-part.dto';
 import { UpdatePartDto } from './dto/update-part.dto';
+import { StockMovementDto } from './dto/stock-movement.dto';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 @Controller('parts')
 export class PartsController {
@@ -56,8 +56,8 @@ export class PartsController {
   @Roles('OWNER', 'ADMIN')
   stockMovement(
     @Param('id') id: string,
-    @Body() body: { type: 'IN' | 'OUT'; quantity: number; notes?: string },
-    @Request() req: any,
+    @Body() body: StockMovementDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.partsService.recordStockMovement(
       id,
@@ -66,7 +66,9 @@ export class PartsController {
       body.notes,
       req.user?.sub,
       req.ip,
-      req.headers['user-agent'],
+      typeof req.headers['user-agent'] === 'string'
+        ? req.headers['user-agent']
+        : undefined,
     );
   }
 
@@ -80,14 +82,16 @@ export class PartsController {
   update(
     @Param('id') id: string,
     @Body() updatePartDto: UpdatePartDto,
-    @Request() req: any,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.partsService.update(
       id,
       updatePartDto,
       req.user?.sub,
       req.ip,
-      req.headers['user-agent'],
+      typeof req.headers['user-agent'] === 'string'
+        ? req.headers['user-agent']
+        : undefined,
     );
   }
 

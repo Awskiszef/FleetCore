@@ -33,7 +33,7 @@ export class VehiclesController {
   @Post()
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async create(@Body() createVehicleDto: CreateVehicleDto) {
-    return await this.vehiclesService.create(createVehicleDto as any);
+    return await this.vehiclesService.create(createVehicleDto);
   }
 
   @Get()
@@ -107,8 +107,13 @@ export class VehiclesController {
   async remove(@Param('id') id: string) {
     try {
       return await this.vehiclesService.remove(id);
-    } catch (error: any) {
-      if (error.code === 'P2003') {
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2003'
+      ) {
         throw new HttpException(
           'Foreign key constraint violated',
           HttpStatus.CONFLICT,

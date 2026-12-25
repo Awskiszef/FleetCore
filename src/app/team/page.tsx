@@ -83,9 +83,9 @@ export default function TeamPage() {
 
   useEffect(() => {
     if (user?.role === "ADMIN" || user?.role === "OWNER") {
-      fetchMembers();
+      void Promise.resolve().then(() => fetchMembers());
     } else {
-      setIsLoading(false);
+      void Promise.resolve().then(() => setIsLoading(false));
     }
   }, [user, searchParams]);
 

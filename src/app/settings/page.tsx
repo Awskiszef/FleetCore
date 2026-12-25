@@ -615,7 +615,7 @@ export default function SettingsPage() {
                 <div className="flex items-center justify-between p-4 rounded-xl border border-zinc-800 bg-zinc-900/30">
                   <div>
                     <h4 className="font-medium text-zinc-200">Automatyczne SMSy o zmianie statusu</h4>
-                    <p className="text-sm text-zinc-500">Wysyłaj SMS, gdy zlecenie zmieni status na "Zakończone".</p>
+                    <p className="text-sm text-zinc-500">Wysyłaj SMS, gdy zlecenie zmieni status na &quot;Zakończone&quot;.</p>
                   </div>
                   <div className="relative inline-flex h-6 w-11 items-center rounded-full bg-cyan-500">
                     <span className="translate-x-6 inline-block h-4 w-4 rounded-full bg-white transition" />

@@ -102,7 +102,28 @@ export default function EstimatesPage() {
     user?.role === "RECEPTIONIST";
   const canDelete = user?.role === "OWNER" || user?.role === "ADMIN";
 
-  const [estimates, setEstimates] = useState<any[]>([]);
+  type EstimateItemRow = {
+    id: string;
+    name: string;
+    type: string;
+    quantity: number;
+    unitPrice: string | number;
+    taxRate: string | number;
+    totalNet: string | number;
+    totalGross: string | number;
+  };
+  type EstimateRow = {
+    id: string;
+    status: string;
+    notes?: string | null;
+    validUntil?: string | null;
+    totalNet: string | number;
+    totalGross: string | number;
+    createdAt: string;
+    createdByUser?: { fullName?: string | null } | null;
+    items: EstimateItemRow[];
+  };
+  const [estimates, setEstimates] = useState<EstimateRow[]>([]);
   const [warehouseParts, setWarehouseParts] = useState<WarehousePart[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -130,7 +151,7 @@ export default function EstimatesPage() {
 
   const fetchWarehouseParts = async () => {
     try {
-      const res = await fetch(`${baseUrl}/parts?limit=200`);
+      const res = await fetch(`${baseUrl}/parts?limit=100`);
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : json.data || [];
@@ -142,14 +163,13 @@ export default function EstimatesPage() {
   };
 
   useEffect(() => {
-    void fetchEstimates();
-    void fetchWarehouseParts();
+    void Promise.resolve().then(() => {
+      void fetchEstimates();
+      void fetchWarehouseParts();
+    });
   }, [params.id]);
 
   const draftTotals = useMemo(() => {
-    let totalNet = 0;
-    let totalGross = 0;
-
     const perItem = items.map((item) => {
       const qty = parseInt(item.quantity, 10);
       const price = parseDecimalInput(
@@ -170,10 +190,13 @@ export default function EstimatesPage() {
 
       const net = roundMoney(qty * price);
       const gross = roundMoney(net * (1 + vat / 100));
-      totalNet = roundMoney(totalNet + net);
-      totalGross = roundMoney(totalGross + gross);
       return { net, gross };
     });
+
+    const totalNet = roundMoney(perItem.reduce((sum, item) => sum + item.net, 0));
+    const totalGross = roundMoney(
+      perItem.reduce((sum, item) => sum + item.gross, 0),
+    );
 
     return {
       perItem,
@@ -792,7 +815,7 @@ export default function EstimatesPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-800/40 text-zinc-300">
-                        {est.items.map((it: any) => (
+                        {est.items.map((it) => (
                           <tr key={it.id}>
                             <td className="py-2 pr-3 font-medium text-zinc-100">
                               {it.name}

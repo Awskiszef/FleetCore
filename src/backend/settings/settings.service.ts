@@ -2,6 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { toInputJson } from '../common/prisma-json';
+
+export interface SettingsAuditMeta {
+  userId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+}
 
 export const SECRET_SETTING_KEYS = new Set([
   'infaktApiKey',
@@ -112,7 +120,7 @@ export class SettingsService {
         let decrypted = decipher.update(encryptedText);
         decrypted = Buffer.concat([decrypted, decipher.final()]);
         return decrypted.toString('utf8');
-      } catch (e) {
+      } catch {
         this.logger.error(
           'Failed to decrypt GCM secret (integrity compromised or wrong key)',
         );
@@ -272,30 +280,31 @@ export class SettingsService {
 
   async upsert(
     data: Record<string, string>,
-    auditMeta?: any,
+    auditMeta?: SettingsAuditMeta,
   ): Promise<Record<string, string>> {
     const oldSettings = await this.getAll(false);
 
-    const transactions = Object.entries(data)
-      .map(([key, value]) => {
-        if (value === '********') return null;
-        if (this.isSecretKey(key) && value === '') return null;
+    const transactions: Prisma.PrismaPromise<unknown>[] = [];
+    for (const [key, value] of Object.entries(data)) {
+      if (value === '********') continue;
+      if (this.isSecretKey(key) && value === '') continue;
 
-        let finalValue = value;
-        if (this.isSecretKey(key)) {
-          finalValue = this.encrypt(value);
-        }
+      let finalValue = value;
+      if (this.isSecretKey(key)) {
+        finalValue = this.encrypt(value);
+      }
 
-        return this.prisma.setting.upsert({
+      transactions.push(
+        this.prisma.setting.upsert({
           where: { key },
           update: { value: finalValue },
           create: { key, value: finalValue },
-        });
-      })
-      .filter(Boolean);
+        }),
+      );
+    }
 
     if (transactions.length > 0) {
-      await this.prisma.$transaction(transactions as any);
+      await this.prisma.$transaction(transactions);
     }
 
     const newSettings = await this.getAll(false);
@@ -313,8 +322,8 @@ export class SettingsService {
           userId: auditMeta.userId,
           action: 'UPDATE_SETTINGS',
           entity: 'Setting',
-          oldValues: mask(oldSettings) as any,
-          newValues: mask(newSettings) as any,
+          oldValues: toInputJson(mask(oldSettings)),
+          newValues: toInputJson(mask(newSettings)),
           ipAddress: auditMeta.ipAddress,
           userAgent: auditMeta.userAgent,
         },

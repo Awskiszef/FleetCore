@@ -35,7 +35,41 @@ export default function Dashboard() {
   const { user } = useAuth();
   const isAdminOrOwner = user?.role === "ADMIN" || user?.role === "OWNER";
 
-  const [stats, setStats] = useState<any>(null);
+  type DashboardStats = {
+    activeOrders?: number;
+    vehiclesInShop?: number;
+    newCustomers?: number;
+    monthlyRevenue?: number;
+    lowStockPartsCount?: number;
+    lowStockParts?: Array<{
+      id: string;
+      name: string;
+      quantity: number;
+      reservedQuantity: number;
+      minQuantity: number;
+    }>;
+    activeSuppliersCount?: number;
+    totalPartsCount?: number;
+    ordersByStatus?: Record<string, number>;
+    monthlyRevenueSeries?: Array<{ key: string; label?: string; revenue?: number }>;
+    upcomingAppointments?: Array<{
+      id: string;
+      title: string;
+      startTime: string;
+      bayName?: string | null;
+      customer?: { fullName?: string | null } | null;
+      vehicle?: { make?: string | null; model?: string | null } | null;
+    }>;
+    recentActivity?: Array<{
+      id: string;
+      status: string;
+      title?: string;
+      customer?: string;
+      time: string;
+      reportedIssue?: string;
+    }>;
+  };
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [vincarioBalance, setVincarioBalance] = useState<Record<string, unknown> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -59,7 +93,7 @@ export default function Dashboard() {
         setIsLoading(false);
       }
     };
-    fetchAll();
+    void Promise.resolve().then(() => fetchAll());
   }, [isAdminOrOwner]);
 
   if (isLoading) {
@@ -86,12 +120,12 @@ export default function Dashboard() {
   } = stats || {};
 
   const maxRevenue = Math.max(
-    ...monthlyRevenueSeries.map((m: any) => Number(m.revenue) || 0),
+    ...monthlyRevenueSeries.map((m) => Number(m.revenue) || 0),
     1,
   );
   const totalStatusOrders = Math.max(
     Object.values(ordersByStatus).reduce(
-      (sum: number, c: any) => sum + (Number(c) || 0),
+      (sum: number, c) => sum + (Number(c) || 0),
       0,
     ),
     1,
@@ -99,9 +133,7 @@ export default function Dashboard() {
 
   const balanceValue =
     vincarioBalance && typeof vincarioBalance === "object"
-      ? (vincarioBalance as any).balance ??
-        (vincarioBalance as any).decode ??
-        null
+      ? (vincarioBalance.balance ?? vincarioBalance.decode ?? null)
       : null;
 
   return (
@@ -180,7 +212,7 @@ export default function Dashboard() {
             <span className="text-xs text-zinc-500">PLN (zakończone i wydane)</span>
           </div>
           <div className="h-48 flex items-end justify-between gap-3">
-            {monthlyRevenueSeries.map((bucket: any) => {
+            {monthlyRevenueSeries.map((bucket) => {
               const rev = Number(bucket.revenue) || 0;
               const pct = rev > 0 ? Math.max((rev / maxRevenue) * 100, 8) : 3;
               return (
@@ -257,7 +289,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {upcomingAppointments.map((appt: any) => (
+                {upcomingAppointments.map((appt) => (
                   <Link
                     key={appt.id}
                     href="/calendar"
@@ -299,7 +331,7 @@ export default function Dashboard() {
             <h3 className="text-base font-semibold mb-4">Ostatnia Aktywność</h3>
             <div className="space-y-3">
               {recentActivity.length > 0 ? (
-                recentActivity.map((item: any) => {
+                recentActivity.map((item) => {
                   const meta = STATUS_META[item.status] || {
                     label: item.status,
                     color: "text-zinc-400 bg-zinc-800",
@@ -400,7 +432,7 @@ export default function Dashboard() {
                 </Link>
               </div>
               <div className="space-y-2 text-xs">
-                {lowStockParts.map((p: any) => (
+                {lowStockParts.map((p) => (
                   <div
                     key={p.id}
                     className="flex justify-between items-center py-1 border-b border-red-500/10 last:border-0"

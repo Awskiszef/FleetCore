@@ -52,7 +52,7 @@ export default function CustomersPage() {
   };
 
   useEffect(() => {
-    fetchCustomers();
+    void Promise.resolve().then(() => fetchCustomers());
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {

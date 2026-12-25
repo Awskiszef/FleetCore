@@ -29,6 +29,8 @@ import type { FileStorage } from './storage.service';
 import { AttachmentEntityType } from '@prisma/client';
 import { extname } from 'path';
 import { buildContentDisposition } from '../common/content-disposition';
+import { toInputJson } from '../common/prisma-json';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 const ALLOWED_MIME_TYPES = [
   'image/jpeg',
@@ -103,7 +105,7 @@ export class AttachmentsController {
     @UploadedFile() file: Express.Multer.File,
     @Body('entityType') entityType: AttachmentEntityType,
     @Body('entityId') entityId: string,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
   ) {
     if (entityType === AttachmentEntityType.VEHICLE_INTAKE) {
       throw new ForbiddenException(
@@ -180,12 +182,12 @@ export class AttachmentsController {
         action: 'UPLOAD_ATTACHMENT',
         entity: 'Attachment',
         entityId: created.id,
-        newValues: {
+        newValues: toInputJson({
           entityType,
           entityId,
           mimeType: file.mimetype,
           size: file.size,
-        } as any,
+        }),
       },
     });
 
@@ -196,7 +198,7 @@ export class AttachmentsController {
   async findByEntity(
     @Param('entityType') entityType: AttachmentEntityType,
     @Param('entityId') entityId: string,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
   ) {
     await this.assertCanAccessEntity(entityType, entityId, req.user);
     return this.attachmentsService.findByEntity(entityType, entityId);
@@ -206,7 +208,7 @@ export class AttachmentsController {
   async download(
     @Param('id') id: string,
     @Res() res: Response,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
   ) {
     const attachment = await this.attachmentsService.findOne(id);
     if (!attachment) {
@@ -233,20 +235,23 @@ export class AttachmentsController {
         action: 'DOWNLOAD_ATTACHMENT',
         entity: 'Attachment',
         entityId: attachment.id,
-        newValues: {
+        newValues: toInputJson({
           entityType: attachment.entityType,
           entityId: attachment.entityId,
-        } as any,
+        }),
       },
     });
 
     const stream = await this.storage.open(attachment.storedFileName);
+    const isSafeInlineImage =
+      attachment.mimeType === 'image/jpeg' ||
+      attachment.mimeType === 'image/png';
 
     res.set({
       'Content-Type': attachment.mimeType,
       'Content-Disposition': buildContentDisposition(
         attachment.originalFileName,
-        'inline',
+        isSafeInlineImage ? 'inline' : 'attachment',
       ),
       'X-Content-Type-Options': 'nosniff',
     });

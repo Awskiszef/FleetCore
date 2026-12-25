@@ -86,7 +86,10 @@ describe('CepikService (api.cepik.gov.pl)', () => {
 
   it('enrichVehicleSpecs zwraca null zamiast rzucać wyjątkiem przy błędzie sieci', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('timeout')) as any;
-    const res = await service.enrichVehicleSpecs({ make: 'TOYOTA', model: 'COROLLA' });
+    const res = await service.enrichVehicleSpecs({
+      make: 'TOYOTA',
+      model: 'COROLLA',
+    });
     expect(res).toBeNull();
   });
 });

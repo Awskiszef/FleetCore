@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { SettingsService } from '../settings/settings.service';
+import { stringifyUnknown } from '../common/stringify-unknown';
 
 export interface DecodedVinData {
   make: string;
@@ -74,10 +75,7 @@ export class VincarioService {
       .substring(0, 10);
   }
 
-  private async request<T>(
-    operation: string,
-    vin?: string,
-  ): Promise<T> {
+  private async request<T>(operation: string, vin?: string): Promise<T> {
     const { apiKey, apiSecret } = await this.getCredentials();
 
     let url: string;
@@ -120,8 +118,7 @@ export class VincarioService {
     }
 
     const data = (await response.json().catch(() => null)) as
-      | (T & VincarioResponse)
-      | null;
+      (T & VincarioResponse) | null;
 
     if (!response.ok) {
       const apiMessage =
@@ -129,7 +126,11 @@ export class VincarioService {
       if (response.status === 404) {
         throw new NotFoundException(apiMessage);
       }
-      if (response.status === 400 || response.status === 401 || response.status === 403) {
+      if (
+        response.status === 400 ||
+        response.status === 401 ||
+        response.status === 403
+      ) {
         throw new BadRequestException(apiMessage);
       }
       throw new BadGatewayException(apiMessage);
@@ -174,7 +175,7 @@ export class VincarioService {
           (item) => item.label?.toLowerCase() === target,
         );
         if (found && found.value !== null && found.value !== undefined) {
-          const strVal = String(found.value).trim();
+          const strVal = stringifyUnknown(found.value).trim();
           if (strVal && strVal !== '-' && strVal.toLowerCase() !== 'unknown') {
             return strVal;
           }
@@ -209,10 +210,12 @@ export class VincarioService {
         : undefined;
 
     const engineCode = getField(['Engine Code']) || undefined;
-    const fuelType = getField(['Fuel Type - Primary', 'Fuel Type']) || undefined;
+    const fuelType =
+      getField(['Fuel Type - Primary', 'Fuel Type']) || undefined;
     const transmission = getField(['Transmission', 'Gearbox']) || undefined;
     const driveType = getField(['Drive', 'Drive Type']) || undefined;
-    const bodyType = getField(['Body', 'Body Style', 'Product Type']) || undefined;
+    const bodyType =
+      getField(['Body', 'Body Style', 'Product Type']) || undefined;
     const color = getField(['Color', 'Exterior Color']) || undefined;
 
     const hpRaw = getField(['Engine Power (HP)', 'Horsepower']);

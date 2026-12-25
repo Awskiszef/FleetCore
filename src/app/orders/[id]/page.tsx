@@ -31,7 +31,7 @@ export default function RepairOrderProfilePage() {
   const params = useParams();
   const router = useRouter();
   const [order, setOrder] = useState<RepairOrderDetail | null>(null);
-  const [attachments, setAttachments] = useState<any[]>([]);
+  const [attachments, setAttachments] = useState<Array<{ id: string; originalFileName?: string; fileName?: string; mimeType?: string }>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -60,11 +60,11 @@ export default function RepairOrderProfilePage() {
     assignedMechanicId: ""
   });
 
-  const [mechanics, setMechanics] = useState<any[]>([]);
+  const [mechanics, setMechanics] = useState<Array<{ id: string; fullName: string; role: string }>>([]);
 
   // Parts logic
   const [isPartDialogOpen, setIsPartDialogOpen] = useState(false);
-  const [inventoryParts, setInventoryParts] = useState<any[]>([]);
+  const [inventoryParts, setInventoryParts] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedPartId, setSelectedPartId] = useState("");
   const [selectedPartQuantity, setSelectedPartQuantity] = useState("1");
   const [isAddingPart, setIsAddingPart] = useState(false);
@@ -110,7 +110,7 @@ export default function RepairOrderProfilePage() {
           : [];
 
       setMechanics(
-        users.filter((user: any) => user.role === "MECHANIC")
+        users.filter((item: { role: string }) => item.role === "MECHANIC")
       );
     } catch (error) {
       console.error("Failed to fetch mechanics:", error);
@@ -119,7 +119,7 @@ export default function RepairOrderProfilePage() {
   };
 
   useEffect(() => {
-    fetchMechanics();
+    void Promise.resolve().then(() => fetchMechanics());
     const fetchOrder = async () => {
       try {
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/repair-orders/${params.id}`);
@@ -165,8 +165,10 @@ export default function RepairOrderProfilePage() {
       }
     };
     if (params.id) {
-      fetchOrder();
-      fetchAttachments();
+      void Promise.resolve().then(() => {
+        void fetchOrder();
+        void fetchAttachments();
+      });
     }
   }, [params.id]);
 
@@ -218,19 +220,27 @@ export default function RepairOrderProfilePage() {
     }
   };
 
-  // Automatically calculate finalCost when labor or margin changes
-  useEffect(() => {
-    if (order && order.parts) {
-      const partsCost = order.parts.reduce((sum, p) => sum + (Number(p.priceAtUsage) * p.quantity), 0);
-      const labor = parseFloat(editForm.laborCost) || 0;
-      const margin = parseFloat(editForm.marginPercentage) || 0;
+  const STATUS_TRANSITIONS: Record<string, string[]> = {
+    NEW: ["WAITING", "DIAGNOSING", "CANCELLED"],
+    WAITING: ["DIAGNOSING", "CANCELLED"],
+    DIAGNOSING: ["REPAIRING", "WAITING", "CANCELLED"],
+    REPAIRING: ["READY", "CANCELLED"],
+    READY: ["COMPLETED", "REPAIRING"],
+    COMPLETED: ["DELIVERED"],
+    DELIVERED: [],
+    CANCELLED: [],
+  };
 
-      const newFinal = labor + (partsCost * (1 + margin / 100));
-      if (!isNaN(newFinal)) {
-        setEditForm(prev => ({ ...prev, finalCost: newFinal.toFixed(2) }));
-      }
-    }
-  }, [editForm.laborCost, editForm.marginPercentage, order]);
+  const STATUS_LABELS: Record<string, string> = {
+    NEW: "NOWE (NEW)",
+    WAITING: "OCZEKUJE (WAITING)",
+    DIAGNOSING: "DIAGNOSTYKA (DIAGNOSING)",
+    REPAIRING: "W TRAKCIE NAPRAWY (REPAIRING)",
+    READY: "GOTOWE (READY)",
+    COMPLETED: "ZAKOŃCZONE (COMPLETED)",
+    DELIVERED: "WYDANE (DELIVERED)",
+    CANCELLED: "ANULOWANE (CANCELLED)",
+  };
 
   const openAddPartDialog = () => {
     fetchInventory();
@@ -329,17 +339,44 @@ export default function RepairOrderProfilePage() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
+      const isMechanic = user?.role === "MECHANIC";
+      const payload: Record<string, unknown> = isMechanic
+        ? {
+            status: editForm.status,
+            diagnosis: editForm.diagnosis,
+            mechanicNotes: editForm.mechanicNotes,
+          }
+        : {
+            status: editForm.status,
+            reportedIssue: editForm.reportedIssue,
+            diagnosis: editForm.diagnosis,
+            mechanicNotes: editForm.mechanicNotes,
+            assignedMechanicId: editForm.assignedMechanicId || null,
+          };
+
+      if (!isMechanic) {
+        if (editForm.estimatedCost !== (order?.estimatedCost?.toString() || "")) {
+          payload.estimatedCost = editForm.estimatedCost !== "" ? parseFloat(editForm.estimatedCost) : null;
+        }
+        if (editForm.laborCost !== (order?.laborCost?.toString() || "")) {
+          payload.laborCost = editForm.laborCost !== "" ? parseFloat(editForm.laborCost) : null;
+        }
+        if (editForm.marginPercentage !== (order?.marginPercentage?.toString() || "")) {
+          payload.marginPercentage = editForm.marginPercentage !== "" ? parseFloat(editForm.marginPercentage) : null;
+        }
+        if (
+          editForm.finalCost !== (order?.finalCost?.toString() || "") &&
+          payload.laborCost === undefined &&
+          payload.marginPercentage === undefined
+        ) {
+          payload.finalCost = editForm.finalCost !== "" ? parseFloat(editForm.finalCost) : null;
+        }
+      }
+
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/repair-orders/${params.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...editForm,
-          estimatedCost: editForm.estimatedCost !== "" ? parseFloat(editForm.estimatedCost) : null,
-          finalCost: editForm.finalCost !== "" ? parseFloat(editForm.finalCost) : null,
-          laborCost: editForm.laborCost !== "" ? parseFloat(editForm.laborCost) : null,
-          marginPercentage: editForm.marginPercentage !== "" ? parseFloat(editForm.marginPercentage) : null,
-          assignedMechanicId: editForm.assignedMechanicId || null,
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         setIsEditDialogOpen(false);
@@ -365,7 +402,6 @@ export default function RepairOrderProfilePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: "COMPLETED",
-          completedAt: new Date().toISOString()
         }),
       });
       if (res.ok) {
@@ -501,8 +537,8 @@ export default function RepairOrderProfilePage() {
                 {
                   {
                     "NEW": "NOWE", "WAITING": "OCZEKUJE", "DIAGNOSING": "DIAGNOZA",
-                    "REPAIRING": "W NAPRAWIE", "TESTING": "TESTY", "READY": "GOTOWE",
-                    "COMPLETED": "ZAKOŃCZONE", "CANCELLED": "ANULOWANE"
+                    "REPAIRING": "W NAPRAWIE", "READY": "GOTOWE",
+                    "COMPLETED": "ZAKOŃCZONE", "DELIVERED": "WYDANE", "CANCELLED": "ANULOWANE"
                   }[order.status as string] || order.status
                 }
               </span>
@@ -556,7 +592,7 @@ export default function RepairOrderProfilePage() {
               <Trash2 className="h-4 w-4" />
             </Button>
           )}
-          {order.status !== "COMPLETED" && (
+          {order.status === "READY" && (
             <Button onClick={handleCompleteOrder} disabled={isCompleting} className="bg-emerald-600 hover:bg-emerald-500 text-white rounded-full px-4 h-9 inline-flex items-center justify-center text-sm font-medium shadow-lg shadow-emerald-500/20 transition-colors border-0">
               <CheckCircle2 className="mr-2 h-4 w-4" /> {isCompleting ? "Zakańczanie..." : "Zakończ Naprawę"}
             </Button>
@@ -594,10 +630,11 @@ export default function RepairOrderProfilePage() {
             <div className="grid gap-2">
               <Label htmlFor="status" className="text-zinc-300">Status</Label>
               <select id="status" value={editForm.status} onChange={e => setEditForm({ ...editForm, status: e.target.value })} className="flex h-10 w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1 text-sm text-zinc-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500">
-                <option value="NEW">NOWE (NEW)</option>
-                <option value="DIAGNOSING">DIAGNOSTYKA (DIAGNOSING)</option>
-                <option value="REPAIRING">W TRAKCIE NAPRAWY (REPAIRING)</option>
-                <option value="COMPLETED">ZAKOŃCZONE (COMPLETED)</option>
+                {[order.status, ...(STATUS_TRANSITIONS[order.status] || [])]
+                  .filter((status, index, arr) => arr.indexOf(status) === index)
+                  .map((status) => (
+                    <option key={status} value={status}>{STATUS_LABELS[status] || status}</option>
+                  ))}
               </select>
             </div>
             <div className="grid gap-2">
@@ -869,7 +906,7 @@ export default function RepairOrderProfilePage() {
                 const isImage = att.mimeType?.startsWith('image/');
                 return (
                   <div key={idx} className="group relative aspect-square rounded-xl overflow-hidden border border-zinc-800 bg-zinc-900/50 hover:border-indigo-500/50 transition-colors flex items-center justify-center">
-                    <AttachmentPreview id={att.id} alt={att.originalFileName || att.fileName} isImage={isImage} />
+                    <AttachmentPreview id={att.id} alt={att.originalFileName || att.fileName || "Załącznik"} isImage={Boolean(isImage)} />
                     <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-2">
                       <span className="text-[10px] text-zinc-300 truncate">{att.originalFileName || att.fileName}</span>
                     </div>
@@ -880,7 +917,7 @@ export default function RepairOrderProfilePage() {
               <div className="col-span-full py-12 text-center text-zinc-500 flex flex-col items-center">
                 <ImageIcon className="w-12 h-12 mb-3 opacity-20" />
                 <p>Brak załączonej dokumentacji zdjęciowej.</p>
-                <p className="text-xs mt-1">Kliknij "Wgraj Zdjęcie", aby dodać pierwsze.</p>
+                <p className="text-xs mt-1">Kliknij &quot;Wgraj Zdjęcie&quot;, aby dodać pierwsze.</p>
               </div>
             )}
           </div>
@@ -891,7 +928,7 @@ export default function RepairOrderProfilePage() {
   );
 }
 
-function Activity(props: any) {
+function Activity(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg
       {...props}

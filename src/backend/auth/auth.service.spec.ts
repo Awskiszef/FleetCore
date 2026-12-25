@@ -41,7 +41,7 @@ describe('AuthService', () => {
       tokenVersion: 0,
     };
 
-    const result = await service.login(mockUser);
+    const result = service.login(mockUser);
 
     // Verify user object doesn't have passwordHash
     expect(result.user).not.toHaveProperty('passwordHash');

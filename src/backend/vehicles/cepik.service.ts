@@ -4,6 +4,7 @@ import {
   BadGatewayException,
   Logger,
 } from '@nestjs/common';
+import { stringifyUnknown } from '../common/stringify-unknown';
 
 export interface CepikSearchParams {
   make?: string;
@@ -91,7 +92,7 @@ export class CepikService {
     const str = (key: string): string | undefined => {
       const val = attrs[key];
       if (val === null || val === undefined) return undefined;
-      const trimmed = String(val).trim();
+      const trimmed = stringifyUnknown(val).trim();
       return trimmed && trimmed !== '-' ? trimmed : undefined;
     };
 
@@ -189,9 +190,9 @@ export class CepikService {
       );
     }
 
-    const payload = (await response.json().catch(() => null)) as
-      | CepikJsonApiResponse
-      | null;
+    const payload = (await response
+      .json()
+      .catch(() => null)) as CepikJsonApiResponse | null;
 
     if (!payload || !Array.isArray(payload.data)) {
       return [];
@@ -220,7 +221,8 @@ export class CepikService {
       });
 
       const match = results.find(
-        (item) => item.engine || item.horsepower || item.fuelType || item.bodyType,
+        (item) =>
+          item.engine || item.horsepower || item.fuelType || item.bodyType,
       );
       return match || null;
     } catch {

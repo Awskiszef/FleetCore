@@ -44,7 +44,9 @@ export class AuditLogsService {
     ]);
 
     const userIds = Array.from(
-      new Set(logs.map((l) => l.userId).filter((id): id is string => Boolean(id))),
+      new Set(
+        logs.map((l) => l.userId).filter((id): id is string => Boolean(id)),
+      ),
     );
 
     const users =

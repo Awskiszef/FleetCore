@@ -26,8 +26,20 @@ describe('PartsService (ruchy magazynowe i alerty)', () => {
 
   it('wykrywa części poniżej progu minimalnego z uwzględnieniem rezerwacji', async () => {
     prisma.part.findMany.mockResolvedValue([
-      { id: '1', name: 'Filtr', quantity: 5, reservedQuantity: 4, minQuantity: 2 },
-      { id: '2', name: 'Olej', quantity: 10, reservedQuantity: 0, minQuantity: 2 },
+      {
+        id: '1',
+        name: 'Filtr',
+        quantity: 5,
+        reservedQuantity: 4,
+        minQuantity: 2,
+      },
+      {
+        id: '2',
+        name: 'Olej',
+        quantity: 10,
+        reservedQuantity: 0,
+        minQuantity: 2,
+      },
     ]);
 
     const low = await service.getLowStock();
@@ -48,11 +60,17 @@ describe('PartsService (ruchy magazynowe i alerty)', () => {
   });
 
   it('rejestruje przyjęcie na magazyn i wpis w historii oraz audycie', async () => {
-    prisma.part.findUnique.mockResolvedValue({
-      id: 'p-1',
-      quantity: 5,
-      reservedQuantity: 0,
-    });
+    prisma.part.findUnique
+      .mockResolvedValueOnce({
+        id: 'p-1',
+        quantity: 5,
+        reservedQuantity: 0,
+      })
+      .mockResolvedValueOnce({
+        id: 'p-1',
+        quantity: 10,
+        reservedQuantity: 0,
+      });
     prisma.part.update.mockResolvedValue({
       id: 'p-1',
       quantity: 10,

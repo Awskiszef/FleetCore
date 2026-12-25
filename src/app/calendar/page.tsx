@@ -159,8 +159,10 @@ export default function CalendarPage() {
   };
 
   useEffect(() => {
-    fetchAppointments();
-    fetchLookups();
+    void Promise.resolve().then(() => {
+      void fetchAppointments();
+      void fetchLookups();
+    });
   }, []);
 
   const weekDays = useMemo(() => {
@@ -227,14 +229,14 @@ export default function CalendarPage() {
     try {
       const payload = {
         title: formData.title.trim(),
-        customerId: formData.customerId || undefined,
-        vehicleId: formData.vehicleId || undefined,
-        assignedMechanicId: formData.assignedMechanicId || undefined,
-        bayName: formData.bayName.trim() || undefined,
+        customerId: formData.customerId || null,
+        vehicleId: formData.vehicleId || null,
+        assignedMechanicId: formData.assignedMechanicId || null,
+        bayName: formData.bayName.trim() || null,
         startTime: new Date(formData.startTime).toISOString(),
         endTime: new Date(formData.endTime).toISOString(),
         status: formData.status,
-        notes: formData.notes.trim() || undefined,
+        notes: formData.notes.trim() || null,
       };
       const res = await fetch(
         editing

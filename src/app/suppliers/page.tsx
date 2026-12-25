@@ -88,7 +88,7 @@ export default function SuppliersPage() {
   };
 
   useEffect(() => {
-    fetchSuppliers();
+    void Promise.resolve().then(() => fetchSuppliers());
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {

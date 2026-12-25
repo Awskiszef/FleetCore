@@ -106,6 +106,7 @@ describe('RepairOrdersService', () => {
             inventoryTransaction: { create: jest.fn() },
             repairOrder: {
               update: jest.fn().mockResolvedValue({ finalCost: 100 }),
+              updateMany: jest.fn().mockResolvedValue({ count: 0 }),
             },
             repairOrderHistory: { create: jest.fn() },
           };

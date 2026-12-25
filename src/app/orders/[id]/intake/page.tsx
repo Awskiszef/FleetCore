@@ -58,7 +58,17 @@ export default function IntakeProtocolPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [intake, setIntake] = useState<any>(null);
+  type IntakeRecord = {
+    id: string;
+    mileage?: number | null;
+    fuelLevel?: number | null;
+    damages?: string | null;
+    equipment?: string | null;
+    createdAt: string;
+    createdByUser?: { fullName?: string | null } | null;
+    attachments?: IntakeAttachment[];
+  };
+  const [intake, setIntake] = useState<IntakeRecord | null>(null);
   const [stagedPhotos, setStagedPhotos] = useState<StagedPhoto[]>([]);
   const [lightbox, setLightbox] = useState<{
     url: string;
@@ -67,7 +77,9 @@ export default function IntakeProtocolPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stagedPhotosRef = useRef<StagedPhoto[]>([]);
-  stagedPhotosRef.current = stagedPhotos;
+  useEffect(() => {
+    stagedPhotosRef.current = stagedPhotos;
+  }, [stagedPhotos]);
 
   const [formData, setFormData] = useState({
     mileage: "",
@@ -133,7 +145,7 @@ export default function IntakeProtocolPage() {
   };
 
   useEffect(() => {
-    void fetchIntake();
+    void Promise.resolve().then(() => fetchIntake());
   }, [params.id]);
 
   const addPhotoFiles = (fileList: FileList | File[]) => {
@@ -585,8 +597,10 @@ export default function IntakeProtocolPage() {
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <span>
               Protokół zapisany{" "}
-              {new Date(intake.createdAt).toLocaleString("pl-PL")}
-              {intake.createdByUser?.fullName
+              {intake?.createdAt
+                ? new Date(intake.createdAt).toLocaleString("pl-PL")
+                : ""}
+              {intake?.createdByUser?.fullName
                 ? ` • Sporządził: ${intake.createdByUser.fullName}`
                 : ""}{" "}
               • Edycja zablokowana
