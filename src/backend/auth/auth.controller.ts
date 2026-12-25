@@ -8,7 +8,7 @@ import {
   Res,
   BadRequestException,
 } from '@nestjs/common';
-import type { Request as ExpressRequest, Response } from 'express';
+import type { Response } from 'express';
 import * as bcrypt from 'bcrypt';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { clearAccessTokenCookie, setAccessTokenCookie } from './auth-cookie';
+import type { AuthenticatedRequest } from './authenticated-request';
 
 @Controller('auth')
 export class AuthController {
@@ -34,24 +35,20 @@ export class AuthController {
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    try {
-      const user = await this.authService.validateUser(
-        body.email.trim().toLowerCase(),
-        body.password,
-      );
-      if (!user) {
-        throw new UnauthorizedException('Błędne dane logowania');
-      }
-      const result = await this.authService.login(user);
-      setAccessTokenCookie(res, result.access_token);
-      return result;
-    } catch {
+    const user = await this.authService.validateUser(
+      body.email.trim().toLowerCase(),
+      body.password,
+    );
+    if (!user) {
       throw new UnauthorizedException('Błędne dane logowania');
     }
+    const result = this.authService.login(user);
+    setAccessTokenCookie(res, result.access_token);
+    return { user: result.user };
   }
 
   @Get('me')
-  async getProfile(@Request() req: ExpressRequest & { user?: any }) {
+  async getProfile(@Request() req: AuthenticatedRequest) {
     if (!req.user) return null;
     const user = await this.usersService.findSafeById(req.user.sub);
     if (user) {
@@ -61,7 +58,13 @@ export class AuthController {
   }
 
   @Post('logout')
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(
+    @Request() req: AuthenticatedRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (req.user?.sub) {
+      await this.usersService.bumpTokenVersion(req.user.sub);
+    }
     clearAccessTokenCookie(res);
     return { message: 'Wylogowano' };
   }
@@ -69,7 +72,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('change-password')
   async changePassword(
-    @Request() req: ExpressRequest & { user?: any },
+    @Request() req: AuthenticatedRequest,
     @Body() body: ChangePasswordDto,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -78,6 +81,10 @@ export class AuthController {
       throw new BadRequestException(
         'Nowe hasło musi różnić się od obecnego hasła.',
       );
+    }
+
+    if (!req.user?.sub) {
+      throw new UnauthorizedException('Nie znaleziono użytkownika');
     }
 
     const user = await this.usersService.findById(req.user.sub);
@@ -105,12 +112,11 @@ export class AuthController {
       },
     });
 
-    const loginResponse = await this.authService.login(updatedUser);
+    const loginResponse = this.authService.login(updatedUser);
     setAccessTokenCookie(res, loginResponse.access_token);
 
     return {
       message: 'Hasło zmienione pomyślnie',
-      access_token: loginResponse.access_token,
       user: loginResponse.user,
     };
   }

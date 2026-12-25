@@ -13,6 +13,7 @@ import { addressForWrite, readAddress } from '../common/address';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { omitInvoiceForMechanic, projectCustomerForRole } from '../common/pii';
+import { toInputJson } from '../common/prisma-json';
 
 function contactName(
   data: UpdateCustomerDto,
@@ -60,7 +61,7 @@ export class CustomersService {
         action: 'CREATE_CUSTOMER',
         entity: 'Customer',
         entityId: created.id,
-        newValues: { fullName: created.fullName } as any,
+        newValues: toInputJson({ fullName: created.fullName }),
       },
     });
     return created;
@@ -94,13 +95,19 @@ export class CustomersService {
       };
     }
     if (query?.search) {
-      where.OR = [
-        { fullName: { contains: query.search, mode: 'insensitive' } },
-        { nip: { contains: query.search, mode: 'insensitive' } },
-        { companyName: { contains: query.search, mode: 'insensitive' } },
-        { phone: { contains: query.search, mode: 'insensitive' } },
-        { email: { contains: query.search, mode: 'insensitive' } },
-      ];
+      where.OR =
+        user?.role === 'MECHANIC'
+          ? [
+              { fullName: { contains: query.search, mode: 'insensitive' } },
+              { companyName: { contains: query.search, mode: 'insensitive' } },
+            ]
+          : [
+              { fullName: { contains: query.search, mode: 'insensitive' } },
+              { nip: { contains: query.search, mode: 'insensitive' } },
+              { companyName: { contains: query.search, mode: 'insensitive' } },
+              { phone: { contains: query.search, mode: 'insensitive' } },
+              { email: { contains: query.search, mode: 'insensitive' } },
+            ];
     }
 
     const [data, total] = await Promise.all([
@@ -189,8 +196,8 @@ export class CustomersService {
         action: 'UPDATE_CUSTOMER',
         entity: 'Customer',
         entityId: id,
-        oldValues: { fullName: previous.fullName } as any,
-        newValues: { fullName: updated.fullName } as any,
+        oldValues: toInputJson({ fullName: previous.fullName }),
+        newValues: toInputJson({ fullName: updated.fullName }),
       },
     });
     return updated;

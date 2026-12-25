@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import * as http from 'http';
 import next from 'next';
 import helmet from 'helmet';
@@ -14,7 +15,8 @@ async function bootstrap() {
   await nextApp.prepare();
   const nextHandler = nextApp.getRequestHandler();
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set('trust proxy', 1);
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.use(
@@ -58,6 +60,7 @@ async function bootstrap() {
     }),
   );
 
+  app.enableShutdownHooks();
   await app.init();
 
   const expressApp = app.getHttpAdapter().getInstance() as (
@@ -81,13 +84,25 @@ async function bootstrap() {
     });
   }
 
+  let shuttingDown = false;
   const shutdown = async () => {
-    server.close();
+    if (shuttingDown) return;
+    shuttingDown = true;
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
     await app.close();
-    process.exit(0);
+    await nextApp.close();
   };
-  process.on('SIGINT', () => void shutdown());
-  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => {
+    void shutdown();
+  });
+  process.on('SIGTERM', () => {
+    void shutdown();
+  });
 
   server.listen(port, '0.0.0.0', () => {
     console.log(

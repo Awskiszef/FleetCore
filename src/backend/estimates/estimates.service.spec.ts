@@ -320,4 +320,76 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
       ForbiddenException,
     );
   });
+
+  it('ukrywa NIP, adres, telefon i e-mail klienta w PDF dla mechanika', async () => {
+    prismaMock.estimate.findUnique.mockResolvedValue({
+      id: '48eeb3d9-3ca5-4de6-92a0-46581cb303fb',
+      repairOrderId: 'ro-1',
+      status: EstimateStatus.DRAFT,
+      createdAt: new Date('2026-12-25T12:00:00Z'),
+      validUntil: null,
+      notes: null,
+      totalNet: 100,
+      totalGross: 123,
+      items: [
+        {
+          id: 'item-1',
+          type: EstimateItemType.LABOR,
+          name: 'Diagnostyka',
+          quantity: 1,
+          unitPrice: 100,
+          taxRate: 23,
+          totalNet: 100,
+          totalGross: 123,
+        },
+      ],
+      repairOrder: {
+        status: 'REPAIRING',
+        customer: {
+          fullName: 'Kamil Łabudda',
+          companyName: null,
+          nip: '1111111111',
+          address: 'ul. Źródlana 12',
+          phone: '+48 600 700 800',
+          email: 'kamil@example.com',
+        },
+        vehicle: {
+          make: 'BMW',
+          model: 'X5',
+          licensePlate: 'WI 12345',
+        },
+      },
+    });
+    prismaMock.repairOrder.findUnique.mockResolvedValue({
+      id: 'ro-1',
+      assignedMechanicId: 'mech-1',
+    });
+
+    await service.buildPdfBuffer('48eeb3d9-3ca5-4de6-92a0-46581cb303fb', {
+      sub: 'mech-1',
+      role: 'MECHANIC',
+    });
+
+    const serialized = JSON.stringify(mockCreatePdf.mock.calls[0][0]);
+    expect(serialized).toContain('Kamil Łabudda');
+    expect(serialized).not.toContain('1111111111');
+    expect(serialized).not.toContain('Źródlana');
+    expect(serialized).not.toContain('600 700 800');
+    expect(serialized).not.toContain('kamil@example.com');
+  });
+
+  it('odrzuca convertToOrder gdy kosztorys został już zastosowany', async () => {
+    prismaMock.estimate.findUnique.mockResolvedValue({
+      id: 'est-accepted',
+      repairOrderId: 'ro-1',
+      status: EstimateStatus.ACCEPTED,
+      items: [],
+      totalGross: 100,
+      repairOrder: { status: 'REPAIRING', customer: {}, vehicle: {} },
+    });
+
+    await expect(
+      service.convertToOrder('est-accepted', 'user-1'),
+    ).rejects.toThrow('Ten kosztorys został już zastosowany do zlecenia.');
+  });
 });

@@ -9,13 +9,21 @@ import { Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
 import { projectCustomerForRole } from '../common/pii';
+import { CreateVehicleDto } from './dto/create-vehicle.dto';
+import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 
 @Injectable()
 export class VehiclesService {
   constructor(private prisma: PrismaService) {}
 
-  async create(data: Prisma.VehicleCreateInput) {
-    return this.prisma.vehicle.create({ data });
+  async create(data: CreateVehicleDto) {
+    const { customerId, ...rest } = data;
+    return this.prisma.vehicle.create({
+      data: {
+        ...rest,
+        customer: { connect: { id: customerId } },
+      },
+    });
   }
 
   async findAll(
@@ -116,10 +124,14 @@ export class VehiclesService {
     };
   }
 
-  async update(id: string, data: Prisma.VehicleUpdateInput) {
+  async update(id: string, data: UpdateVehicleDto) {
+    const { customerId, ...rest } = data;
     return this.prisma.vehicle.update({
       where: { id },
-      data,
+      data: {
+        ...rest,
+        ...(customerId ? { customer: { connect: { id: customerId } } } : {}),
+      },
     });
   }
 

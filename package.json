@@ -13,6 +13,7 @@
     "start:debug": "nest start --debug --watch",
     "lint:frontend": "eslint",
     "lint:backend": "eslint -c eslint.backend.config.mjs \"src/backend/**/*.ts\" \"test/**/*.ts\"",
+    "lint:fix": "eslint -c eslint.backend.config.mjs \"src/backend/**/*.ts\" \"test/**/*.ts\" --fix && eslint --fix",
     "lint:backend:fix": "eslint -c eslint.backend.config.mjs \"src/backend/**/*.ts\" \"test/**/*.ts\" --fix",
     "lint": "npm run lint:backend && npm run lint:frontend",
     "typecheck:backend": "tsc -p tsconfig.backend.json --noEmit",

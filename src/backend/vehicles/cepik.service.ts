@@ -4,6 +4,7 @@ import {
   BadGatewayException,
   Logger,
 } from '@nestjs/common';
+import { stringifyUnknown } from '../common/stringify-unknown';
 
 export interface CepikSearchParams {
   make?: string;
@@ -97,7 +98,7 @@ export class CepikService {
       ) {
         return undefined;
       }
-      const trimmed = String(val).trim();
+      const trimmed = stringifyUnknown(val).trim();
       return trimmed && trimmed !== '-' ? trimmed : undefined;
     };
 

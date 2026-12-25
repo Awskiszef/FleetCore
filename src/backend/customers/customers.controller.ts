@@ -75,8 +75,13 @@ export class CustomersController {
   ) {
     try {
       return await this.customersService.remove(id, req.user?.sub);
-    } catch (error: any) {
-      if (error.code === 'P2003') {
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2003'
+      ) {
         throw new HttpException(
           'Foreign key constraint violated',
           HttpStatus.CONFLICT,

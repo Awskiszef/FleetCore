@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { projectCustomerForRole } from '../common/pii';
+import { toInputJson } from '../common/prisma-json';
 
 const APPOINTMENTS_INCLUDE = {
   customer: true,
@@ -17,9 +18,28 @@ const APPOINTMENTS_INCLUDE = {
   repairOrder: { select: { id: true, status: true, deletedAt: true } },
 } as const;
 
+type AppointmentCustomer = {
+  deletedAt?: Date | null;
+  id?: string;
+  fullName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  companyName?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  street?: string | null;
+  buildingNumber?: string | null;
+  apartmentNumber?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  nip?: string | null;
+  notes?: string | null;
+};
+
 function sanitizeAppointmentRelations<
   T extends {
-    customer?: any;
+    customer?: AppointmentCustomer | null;
     vehicle?: { deletedAt?: Date | null } | null;
     repairOrder?: {
       id: string;
@@ -127,12 +147,12 @@ export class AppointmentsService {
         action: 'CREATE_APPOINTMENT',
         entity: 'Appointment',
         entityId: appointment.id,
-        newValues: {
+        newValues: toInputJson({
           title: appointment.title,
           startTime: appointment.startTime,
           endTime: appointment.endTime,
           bayName: appointment.bayName,
-        } as any,
+        }),
       },
     });
 
@@ -276,14 +296,14 @@ export class AppointmentsService {
         action: 'UPDATE_APPOINTMENT',
         entity: 'Appointment',
         entityId: id,
-        oldValues: {
+        oldValues: toInputJson({
           status: existing.status,
           startTime: existing.startTime,
-        } as any,
-        newValues: {
+        }),
+        newValues: toInputJson({
           status: updated.status,
           startTime: updated.startTime,
-        } as any,
+        }),
       },
     });
 
@@ -292,11 +312,8 @@ export class AppointmentsService {
 
   async convertToRepairOrder(id: string, userId?: string) {
     return this.prisma.$transaction(async (tx) => {
-      const rawFn = (tx as { $queryRaw?: (...args: any[]) => Promise<unknown> })
-        .$queryRaw;
-      if (typeof rawFn === 'function') {
-        await (tx as any)
-          .$queryRaw`SELECT id FROM "Appointment" WHERE id = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM "Appointment" WHERE id = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
       }
 
       const apptRepo = tx.appointment ?? this.prisma.appointment;
@@ -370,7 +387,7 @@ export class AppointmentsService {
           action: 'CONVERT_APPOINTMENT_TO_ORDER',
           entity: 'Appointment',
           entityId: appointment.id,
-          newValues: { repairOrderId: order.id } as any,
+          newValues: toInputJson({ repairOrderId: order.id }),
         },
       });
 

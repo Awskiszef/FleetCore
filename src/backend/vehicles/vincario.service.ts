@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { SettingsService } from '../settings/settings.service';
+import { stringifyUnknown } from '../common/stringify-unknown';
 
 export interface DecodedVinData {
   make: string;
@@ -179,7 +180,7 @@ export class VincarioService {
             typeof val === 'string' ||
             typeof val === 'number' ||
             typeof val === 'boolean'
-              ? String(val).trim()
+              ? stringifyUnknown(val).trim()
               : '';
           if (strVal && strVal !== '-' && strVal.toLowerCase() !== 'unknown') {
             return strVal;

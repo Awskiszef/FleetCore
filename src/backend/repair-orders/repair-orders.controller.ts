@@ -15,13 +15,17 @@ import {
   Request,
   Res,
 } from '@nestjs/common';
-import type { Request as ExpressRequest } from 'express';
+import type { Response } from 'express';
 import { Roles } from '../auth/roles.decorator';
 import { RepairOrdersService } from './repair-orders.service';
 import { InfaktService } from '../infakt/infakt.service';
 import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
 import { UpdateRepairOrderDto } from './dto/update-repair-order.dto';
+import { CreateInvoiceDto } from './dto/create-invoice.dto';
+import { UpdateInvoiceStatusDto } from './dto/update-invoice-status.dto';
+import { AddRepairOrderPartDto } from './dto/add-repair-order-part.dto';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 @Controller('repair-orders')
 export class RepairOrdersController {
@@ -34,7 +38,7 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async create(
     @Body() createRepairOrderDto: CreateRepairOrderDto,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return await this.repairOrdersService.create(
       createRepairOrderDto,
@@ -45,7 +49,7 @@ export class RepairOrdersController {
   @Get()
   findAll(
     @Query() query: PaginationQueryDto,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.repairOrdersService.findAll(query, req.user);
   }
@@ -85,10 +89,7 @@ export class RepairOrdersController {
   }
 
   @Get(':id')
-  findOne(
-    @Param('id') id: string,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
-  ) {
+  findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
     return this.repairOrdersService.findOne(id, req.user);
   }
 
@@ -96,8 +97,8 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async createInvoice(
     @Param('id') id: string,
-    @Body() body: { status?: string },
-    @Request() req: ExpressRequest & { user?: any },
+    @Body() body: CreateInvoiceDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     // 1. Pobierz dane zlecenia (wraz z klientem i pojazdem)
     const order = await this.repairOrdersService.findOne(id);
@@ -178,7 +179,7 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async updateInvoiceStatus(
     @Param('id') id: string,
-    @Body() body: { status: string },
+    @Body() body: UpdateInvoiceStatusDto,
   ) {
     const order = await this.repairOrdersService.findOne(id);
     if (!order || !order.invoiceId || order.invoiceId.startsWith('PENDING:')) {
@@ -195,7 +196,7 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async checkInvoiceStatus(
     @Param('id') id: string,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     const order = await this.repairOrdersService.findOne(id, req.user);
     if (!order || !order.invoiceId) {
@@ -235,7 +236,7 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
   async unlinkInvoice(
     @Param('id') id: string,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     const order = await this.repairOrdersService.findOne(id, req.user);
     if (!order || !order.invoiceId) {
@@ -272,7 +273,7 @@ export class RepairOrdersController {
 
   @Get(':id/invoice-pdf')
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
-  async downloadInvoicePdf(@Param('id') id: string, @Res() res: any) {
+  async downloadInvoicePdf(@Param('id') id: string, @Res() res: Response) {
     const order = await this.repairOrdersService.findOne(id);
     if (!order || !order.invoiceId || order.invoiceId.startsWith('PENDING:')) {
       return res.status(404).send('Brak faktury');
@@ -299,7 +300,7 @@ export class RepairOrdersController {
   async update(
     @Param('id') id: string,
     @Body() updateRepairOrderDto: UpdateRepairOrderDto,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return await this.repairOrdersService.update(
       id,
@@ -314,8 +315,13 @@ export class RepairOrdersController {
   async remove(@Param('id') id: string) {
     try {
       return await this.repairOrdersService.remove(id);
-    } catch (error: any) {
-      if (error.code === 'P2003') {
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2003'
+      ) {
         throw new HttpException(
           'Foreign key constraint violated',
           HttpStatus.CONFLICT,
@@ -329,8 +335,8 @@ export class RepairOrdersController {
   @Roles('OWNER', 'ADMIN', 'RECEPTIONIST', 'MECHANIC')
   async addPart(
     @Param('id') id: string,
-    @Body() data: { partId: string; quantity: number },
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Body() data: AddRepairOrderPartDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.repairOrdersService.addPart(
       id,
@@ -346,7 +352,7 @@ export class RepairOrdersController {
   async removePart(
     @Param('id') id: string,
     @Param('partId') partId: string,
-    @Request() req: ExpressRequest & { user?: { sub: string; role: string } },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.repairOrdersService.removePart(
       id,

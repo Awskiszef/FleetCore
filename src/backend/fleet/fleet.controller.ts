@@ -9,14 +9,17 @@ import {
 } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
 import { FleetService } from './fleet.service';
-import { Prisma } from '@prisma/client';
+import { CreateFleetVehicleDto } from './dto/create-fleet-vehicle.dto';
+import { UpdateFleetVehicleDto } from './dto/update-fleet-vehicle.dto';
+import { CreateFleetLogDto } from './dto/create-fleet-log.dto';
 
 @Controller('fleet')
 export class FleetController {
   constructor(private readonly fleetService: FleetService) {}
 
   @Post()
-  createVehicle(@Body() data: Prisma.FleetVehicleCreateInput) {
+  @Roles('OWNER', 'ADMIN')
+  createVehicle(@Body() data: CreateFleetVehicleDto) {
     return this.fleetService.createVehicle(data);
   }
 
@@ -31,10 +34,8 @@ export class FleetController {
   }
 
   @Patch(':id')
-  updateVehicle(
-    @Param('id') id: string,
-    @Body() data: Prisma.FleetVehicleUpdateInput,
-  ) {
+  @Roles('OWNER', 'ADMIN')
+  updateVehicle(@Param('id') id: string, @Body() data: UpdateFleetVehicleDto) {
     return this.fleetService.updateVehicle(id, data);
   }
 
@@ -44,12 +45,9 @@ export class FleetController {
     return this.fleetService.removeVehicle(id);
   }
 
-  // Logs
   @Post(':id/logs')
-  createLog(
-    @Param('id') id: string,
-    @Body() data: Omit<Prisma.FleetVehicleLogCreateInput, 'fleetVehicle'>,
-  ) {
+  @Roles('OWNER', 'ADMIN')
+  createLog(@Param('id') id: string, @Body() data: CreateFleetLogDto) {
     return this.fleetService.createLog(id, data);
   }
 

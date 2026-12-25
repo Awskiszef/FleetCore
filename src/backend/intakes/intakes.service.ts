@@ -25,6 +25,7 @@ import {
   buildPdfBrandHeader,
 } from '../common/pdf/pdf-helpers';
 import { projectCustomerForRole } from '../common/pii';
+import { toInputJson } from '../common/prisma-json';
 
 const ALLOWED_INTAKE_IMAGE_TYPES = ['image/jpeg', 'image/png'] as const;
 const MAX_INTAKE_PHOTOS = 12;
@@ -153,12 +154,12 @@ export class IntakesService {
         action: 'CREATE_INTAKE',
         entity: 'VehicleIntake',
         entityId: intake.id,
-        newValues: {
+        newValues: toInputJson({
           repairOrderId: intake.repairOrderId,
           mileage: intake.mileage,
           fuelLevel: intake.fuelLevel,
           photosCount: savedAttachments.length,
-        } as any,
+        }),
       },
     });
 
@@ -256,7 +257,11 @@ export class IntakesService {
       const stream = await this.storage.open(storedFileName);
       const chunks: Buffer[] = [];
       for await (const chunk of stream) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        chunks.push(
+          Buffer.isBuffer(chunk)
+            ? chunk
+            : Buffer.from(chunk instanceof Uint8Array ? chunk : []),
+        );
       }
       const buf = Buffer.concat(chunks);
       if (buf.length === 0) return null;
@@ -271,8 +276,10 @@ export class IntakesService {
 
   async buildPdfBuffer(
     id: string,
+    user?: { sub: string; role: string },
   ): Promise<{ buffer: Buffer; shortId: string }> {
-    const intake = await this.findOne(id);
+    const intake = await this.findOne(id, user);
+    const redactCustomerPii = user?.role === 'MECHANIC';
 
     let companySettings: Record<string, string> = {};
     try {
@@ -462,13 +469,13 @@ export class IntakesService {
                 ...(customer?.companyName && customer.fullName
                   ? [{ text: customer.fullName, color: '#334155' }]
                   : []),
-                ...(customer?.nip
+                ...(!redactCustomerPii && customer?.nip
                   ? [{ text: `NIP: ${customer.nip}`, color: '#334155' }]
                   : []),
-                ...(customer?.phone
+                ...(!redactCustomerPii && customer?.phone
                   ? [{ text: `Tel.: ${customer.phone}`, color: '#334155' }]
                   : []),
-                ...(customer?.email
+                ...(!redactCustomerPii && customer?.email
                   ? [{ text: `E-mail: ${customer.email}`, color: '#334155' }]
                   : []),
               ],
@@ -726,9 +733,13 @@ export class IntakesService {
     return { buffer: Buffer.from(buffer), shortId };
   }
 
-  async generatePdf(id: string, res: Response) {
+  async generatePdf(
+    id: string,
+    res: Response,
+    user?: { sub: string; role: string },
+  ) {
     try {
-      const { buffer, shortId } = await this.buildPdfBuffer(id);
+      const { buffer, shortId } = await this.buildPdfBuffer(id, user);
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(
         'Content-Disposition',

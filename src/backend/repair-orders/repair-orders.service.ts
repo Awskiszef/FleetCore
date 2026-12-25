@@ -11,10 +11,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, RepairOrderStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { CreateRepairOrderDto } from './dto/create-repair-order.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
 import { USER_PUBLIC_SELECT } from '../common/user-select';
 import { omitInvoiceForMechanic, projectCustomerForRole } from '../common/pii';
 import { escapeHtml } from '../common/html-escape';
+import { toInputJson } from '../common/prisma-json';
 
 const TRANSITIONS: Record<RepairOrderStatus, RepairOrderStatus[]> = {
   NEW: ['WAITING', 'DIAGNOSING', 'CANCELLED'],
@@ -43,11 +45,8 @@ export class RepairOrdersService {
     tx: Prisma.TransactionClient,
     id: string,
   ): Promise<void> {
-    const rawFn = (tx as { $queryRaw?: (...args: any[]) => Promise<unknown> })
-      .$queryRaw;
-    if (typeof rawFn === 'function') {
-      await (tx as any)
-        .$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
     }
   }
 
@@ -59,7 +58,7 @@ export class RepairOrdersService {
     });
   }
 
-  async create(data: Prisma.RepairOrderUncheckedCreateInput, userId?: string) {
+  async create(data: CreateRepairOrderDto, userId?: string) {
     const order = await this.prisma.repairOrder.create({ data });
     await this.prisma.repairOrderHistory.create({
       data: {
@@ -279,11 +278,8 @@ export class RepairOrdersService {
         if (newStatus === 'COMPLETED') {
           if (!existingOrder.inventoryFinalizedAt) {
             for (const p of existingOrder.parts) {
-              const partExec = (
-                tx as { $executeRaw?: (...args: any[]) => Promise<number> }
-              ).$executeRaw;
-              if (typeof partExec === 'function') {
-                const updatedRows = await (tx as any).$executeRaw`
+              if (typeof tx.$executeRaw === 'function') {
+                const updatedRows = await tx.$executeRaw`
                   UPDATE "Part"
                   SET "quantity" = "quantity" - ${p.quantity},
                       "reservedQuantity" = "reservedQuantity" - ${p.quantity}
@@ -472,10 +468,11 @@ export class RepairOrdersService {
     return this.projectOrderForRole(updatedOrder, userRole);
   }
 
-  private projectOrderForRole<T extends Record<string, any>>(
-    order: T,
-    role?: string,
-  ): T {
+  private projectOrderForRole<
+    T extends {
+      customer?: Parameters<typeof projectCustomerForRole>[0];
+    },
+  >(order: T, role?: string): T {
     const projected = {
       ...order,
       customer: projectCustomerForRole(order.customer, role),
@@ -779,7 +776,7 @@ export class RepairOrdersService {
           entity: 'RepairOrder',
           entityId: orderId,
           userId: userId,
-          newValues: { invoiceId } as any,
+          newValues: toInputJson({ invoiceId }),
         },
       });
 
@@ -848,7 +845,7 @@ export class RepairOrdersService {
           entity: 'RepairOrder',
           entityId: orderId,
           userId,
-          oldValues: { invoiceId: expectedInvoiceId } as any,
+          oldValues: toInputJson({ invoiceId: expectedInvoiceId }),
         },
       });
 
@@ -869,7 +866,7 @@ export class RepairOrdersService {
         entity: 'RepairOrder',
         entityId: orderId,
         userId: userId,
-        newValues: { invoiceId } as any,
+        newValues: toInputJson({ invoiceId }),
       },
     });
   }

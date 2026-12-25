@@ -1,5 +1,5 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 const MODELS_WITH_DELETED_AT = new Set([
   'User',
@@ -13,6 +13,12 @@ const MODELS_WITH_DELETED_AT = new Set([
   'Appointment',
 ]);
 
+type MiddlewareArgs = {
+  where?: Record<string, unknown>;
+  data?: Record<string, unknown>;
+  include?: Record<string, unknown>;
+};
+
 // Relacje 1:N wiodące do modeli obsługujących miękkie usuwanie (`deletedAt`).
 const SOFT_DELETABLE_TO_MANY_RELATIONS: Record<string, string[]> = {
   Customer: ['vehicles', 'repairOrders', 'appointments'],
@@ -24,8 +30,8 @@ const SOFT_DELETABLE_TO_MANY_RELATIONS: Record<string, string[]> = {
 
 function injectDeletedAtIntoInclude(
   model: string | undefined,
-  include: Record<string, any> | undefined,
-): Record<string, any> | undefined {
+  include: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
   if (!model || !include || typeof include !== 'object') {
     return include;
   }
@@ -35,7 +41,7 @@ function injectDeletedAtIntoInclude(
     return include;
   }
 
-  const nextInclude: Record<string, any> = { ...include };
+  const nextInclude: Record<string, unknown> = { ...include };
   for (const rel of relationList) {
     const val = nextInclude[rel];
     if (!val) continue;
@@ -43,12 +49,15 @@ function injectDeletedAtIntoInclude(
     if (val === true) {
       nextInclude[rel] = { where: { deletedAt: null } };
     } else if (typeof val === 'object') {
+      const relation = val as { where?: Record<string, unknown> };
       const existingWhere =
-        val.where && typeof val.where === 'object' ? { ...val.where } : {};
+        relation.where && typeof relation.where === 'object'
+          ? { ...relation.where }
+          : {};
       if (existingWhere.deletedAt === undefined) {
         existingWhere.deletedAt = null;
       }
-      nextInclude[rel] = { ...val, where: existingWhere };
+      nextInclude[rel] = { ...relation, where: existingWhere };
     }
   }
 
@@ -58,53 +67,55 @@ function injectDeletedAtIntoInclude(
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
   async onModuleInit() {
-    this.$use(async (params, next) => {
+    this.$use(async (params: Prisma.MiddlewareParams, next) => {
       if (params.model && MODELS_WITH_DELETED_AT.has(params.model)) {
-        params.args = params.args || {};
+        const args = (params.args ?? {}) as MiddlewareArgs;
+        params.args = args;
 
         if (params.action === 'findUnique' || params.action === 'findFirst') {
           params.action = 'findFirst';
-          params.args.where = params.args.where || {};
-          if (params.args.where.deletedAt === undefined) {
-            params.args.where.deletedAt = null;
+          args.where = args.where || {};
+          if (args.where.deletedAt === undefined) {
+            args.where.deletedAt = null;
           }
-          if (params.args.include) {
-            params.args.include = injectDeletedAtIntoInclude(
+          if (args.include) {
+            args.include = injectDeletedAtIntoInclude(
               params.model,
-              params.args.include,
+              args.include,
             );
           }
         } else if (params.action === 'findMany' || params.action === 'count') {
-          params.args.where = params.args.where || {};
-          if (params.args.where.deletedAt === undefined) {
-            params.args.where.deletedAt = null;
+          args.where = args.where || {};
+          if (args.where.deletedAt === undefined) {
+            args.where.deletedAt = null;
           }
-          if (params.args.include) {
-            params.args.include = injectDeletedAtIntoInclude(
+          if (args.include) {
+            args.include = injectDeletedAtIntoInclude(
               params.model,
-              params.args.include,
+              args.include,
             );
           }
         }
       }
-      return next(params);
+      return next(params) as Promise<unknown>;
     });
 
-    this.$use(async (params, next) => {
+    this.$use(async (params: Prisma.MiddlewareParams, next) => {
       if (params.model && MODELS_WITH_DELETED_AT.has(params.model)) {
+        const args = (params.args ?? {}) as MiddlewareArgs;
+        params.args = args;
         if (params.action === 'delete') {
           params.action = 'update';
-          params.args.data = { deletedAt: new Date() };
+          args.data = { deletedAt: new Date() };
         } else if (params.action === 'deleteMany') {
           params.action = 'updateMany';
-          params.args = params.args || {};
-          params.args.data = {
-            ...(params.args.data || {}),
+          args.data = {
+            ...(args.data || {}),
             deletedAt: new Date(),
           };
         }
       }
-      return next(params);
+      return next(params) as Promise<unknown>;
     });
 
     await this.$connect();

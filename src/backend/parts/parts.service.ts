@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InventoryTransactionType, Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { createPaginatedResponse } from '../common/pagination/paginated-response';
+import { toInputJson } from '../common/prisma-json';
 
 @Injectable()
 export class PartsService {
@@ -92,8 +93,8 @@ export class PartsService {
           action: 'MANUAL_STOCK_UPDATE',
           entity: 'Part',
           entityId: id,
-          oldValues: { quantity: existing.quantity } as any,
-          newValues: { quantity: updated.quantity } as any,
+          oldValues: toInputJson({ quantity: existing.quantity }),
+          newValues: toInputJson({ quantity: updated.quantity }),
           ipAddress,
           userAgent,
         },
@@ -196,16 +197,33 @@ export class PartsService {
             `Nie można wydać ${quantity} szt. (dostępne niezarezerwowane: ${available} szt.).`,
           );
         }
+
+        const updated = await tx.$executeRaw`
+          UPDATE "Part"
+          SET quantity = quantity - ${quantity}
+          WHERE id = ${partId}
+          AND "deletedAt" IS NULL
+          AND (quantity - "reservedQuantity") >= ${quantity}
+        `;
+        if (updated === 0) {
+          throw new BadRequestException(
+            `Nie można wydać ${quantity} szt. (niewystarczający stan magazynowy).`,
+          );
+        }
+      } else {
+        await tx.part.update({
+          where: { id: partId },
+          data: { quantity: { increment: quantity } },
+        });
       }
 
-      const updatedPart = await tx.part.update({
+      const updatedPart = await tx.part.findUnique({
         where: { id: partId },
-        data: {
-          quantity:
-            type === 'IN' ? { increment: quantity } : { decrement: quantity },
-        },
         include: { supplier: true },
       });
+      if (!updatedPart) {
+        throw new NotFoundException('Nie znaleziono części.');
+      }
 
       const transaction = await tx.inventoryTransaction.create({
         data: {
@@ -227,12 +245,12 @@ export class PartsService {
           action: type === 'IN' ? 'STOCK_IN' : 'STOCK_OUT',
           entity: 'Part',
           entityId: partId,
-          oldValues: { quantity: part.quantity } as any,
-          newValues: {
+          oldValues: toInputJson({ quantity: part.quantity }),
+          newValues: toInputJson({
             quantity: updatedPart.quantity,
             delta: quantity,
             notes,
-          } as any,
+          }),
           ipAddress,
           userAgent,
         },

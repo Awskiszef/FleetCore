@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { projectCustomerForRole } from '../common/pii';
@@ -27,6 +28,7 @@ import {
   formatPlDate,
   buildPdfBrandHeader,
 } from '../common/pdf/pdf-helpers';
+import { toInputJson } from '../common/prisma-json';
 
 const ESTIMATE_STATUS_LABELS: Record<EstimateStatus, string> = {
   DRAFT: 'Szkic',
@@ -120,12 +122,12 @@ export class EstimatesService {
         action: 'CREATE_ESTIMATE',
         entity: 'Estimate',
         entityId: created.id,
-        newValues: {
+        newValues: toInputJson({
           repairOrderId,
           itemsCount: formattedItems.length,
           totalNet,
           totalGross,
-        } as any,
+        }),
       },
     });
 
@@ -204,8 +206,8 @@ export class EstimatesService {
         action: 'UPDATE_ESTIMATE_STATUS',
         entity: 'Estimate',
         entityId: id,
-        oldValues: { status: existing.status } as any,
-        newValues: { status } as any,
+        oldValues: toInputJson({ status: existing.status }),
+        newValues: toInputJson({ status }),
       },
     });
 
@@ -215,6 +217,12 @@ export class EstimatesService {
   async convertToOrder(id: string, userId?: string) {
     const estimate = await this.findOne(id);
     this.assertOrderMutableForEstimate(estimate.repairOrder?.status);
+
+    if (estimate.status === EstimateStatus.ACCEPTED) {
+      throw new BadRequestException(
+        'Ten kosztorys został już zastosowany do zlecenia.',
+      );
+    }
 
     // Ujednolicamy rozliczenie do wartości brutto na poziomie zlecenia naprawy,
     // aby robocizna i koszt całkowity nie mieszały kwot netto z brutto.
@@ -226,11 +234,8 @@ export class EstimatesService {
     const totalGross = roundCurrency(Number(estimate.totalGross));
 
     return this.prisma.$transaction(async (tx) => {
-      const rawFn = (tx as { $queryRaw?: (...args: any[]) => Promise<unknown> })
-        .$queryRaw;
-      if (typeof rawFn === 'function') {
-        await (tx as any)
-          .$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${estimate.repairOrderId} AND "deletedAt" IS NULL FOR UPDATE`;
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${estimate.repairOrderId} AND "deletedAt" IS NULL FOR UPDATE`;
       }
 
       const orderRepo = tx.repairOrder ?? this.prisma.repairOrder;
@@ -283,11 +288,11 @@ export class EstimatesService {
           action: 'APPLY_ESTIMATE_TO_ORDER',
           entity: 'Estimate',
           entityId: id,
-          newValues: {
+          newValues: toInputJson({
             repairOrderId: estimate.repairOrderId,
             estimatedCost: totalGross,
             laborCost: laborGross,
-          } as any,
+          }),
         },
       });
 
@@ -314,8 +319,10 @@ export class EstimatesService {
 
   async buildPdfBuffer(
     id: string,
+    user?: { sub: string; role: string },
   ): Promise<{ buffer: Buffer; shortId: string }> {
-    const estimate = await this.findOne(id);
+    const estimate = await this.findOne(id, user);
+    const redactCustomerPii = user?.role === 'MECHANIC';
 
     let companySettings: Record<string, string> = {};
     try {
@@ -395,22 +402,22 @@ export class EstimatesService {
     if (customer?.companyName && customer.fullName) {
       customerLines.push({ text: customer.fullName, color: '#334155' });
     }
-    if (customer?.nip) {
+    if (!redactCustomerPii && customer?.nip) {
       customerLines.push({
         text: `NIP: ${customer.nip}`,
         color: '#334155',
       });
     }
-    if (customer?.address) {
+    if (!redactCustomerPii && customer?.address) {
       customerLines.push({ text: customer.address, color: '#334155' });
     }
-    if (customer?.phone) {
+    if (!redactCustomerPii && customer?.phone) {
       customerLines.push({
         text: `Tel.: ${customer.phone}`,
         color: '#334155',
       });
     }
-    if (customer?.email) {
+    if (!redactCustomerPii && customer?.email) {
       customerLines.push({
         text: `E-mail: ${customer.email}`,
         color: '#334155',
@@ -614,10 +621,10 @@ export class EstimatesService {
         },
         layout: {
           fillColor: (rowIndex: number) => (rowIndex === 0 ? '#f1f5f9' : null),
-          hLineWidth: (i: number, node: any) =>
+          hLineWidth: (i: number, node: { table: { body: unknown[] } }) =>
             i === 0 || i === 1 || i === node.table.body.length ? 1 : 0.5,
           vLineWidth: () => 0,
-          hLineColor: (i: number, node: any) =>
+          hLineColor: (i: number, node: { table: { body: unknown[] } }) =>
             i === 1 || i === node.table.body.length ? '#0f172a' : '#e2e8f0',
           paddingLeft: () => 4,
           paddingRight: () => 4,
@@ -791,9 +798,13 @@ export class EstimatesService {
     return { buffer: Buffer.from(buffer), shortId };
   }
 
-  async generatePdf(id: string, res: Response) {
+  async generatePdf(
+    id: string,
+    res: Response,
+    user?: { sub: string; role: string },
+  ) {
     try {
-      const { buffer, shortId } = await this.buildPdfBuffer(id);
+      const { buffer, shortId } = await this.buildPdfBuffer(id, user);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(

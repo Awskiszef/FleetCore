@@ -23,7 +23,14 @@ export class LocalFileStorage implements FileStorage {
   }
 
   private getFilePath(key: string): string {
-    return path.join(this.uploadsPath, key);
+    const resolved = path.resolve(this.uploadsPath, key);
+    const uploadsRoot = this.uploadsPath.endsWith(path.sep)
+      ? this.uploadsPath
+      : `${this.uploadsPath}${path.sep}`;
+    if (resolved !== this.uploadsPath && !resolved.startsWith(uploadsRoot)) {
+      throw new Error('Invalid storage key');
+    }
+    return resolved;
   }
 
   async save(file: Express.Multer.File, key: string): Promise<void> {

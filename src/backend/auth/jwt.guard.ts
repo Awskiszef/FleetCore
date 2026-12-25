@@ -9,20 +9,14 @@ import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { IS_PUBLIC_KEY } from './public.decorator';
-import { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_TOKEN_COOKIE } from './auth-cookie';
+import type { AuthenticatedRequest } from './authenticated-request';
 
-type AuthenticatedRequest = Request & {
-  user?: {
-    sub: string;
-    email: string;
-    role: string;
-    mustChangePassword: boolean;
-    tokenVersion: number;
-  };
-  cookies?: Record<string, string>;
-};
+export type {
+  AuthenticatedRequest,
+  AuthenticatedUser,
+} from './authenticated-request';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {

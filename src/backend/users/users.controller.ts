@@ -9,12 +9,12 @@ import {
   Request,
   ForbiddenException,
 } from '@nestjs/common';
-import type { Request as ExpressRequest } from 'express';
 import { UsersService } from './users.service';
 import { Roles } from '../auth/roles.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 
 @Controller('users')
 @Roles('OWNER', 'ADMIN')
@@ -30,7 +30,7 @@ export class UsersController {
   @Roles('OWNER', 'ADMIN')
   create(
     @Body() createUserDto: CreateUserDto,
-    @Request() req: ExpressRequest & { user?: any },
+    @Request() req: AuthenticatedRequest,
   ) {
     if (req.user?.role === 'ADMIN' && createUserDto.role === 'OWNER') {
       throw new ForbiddenException('Admin nie może tworzyć właścicieli');
@@ -43,21 +43,21 @@ export class UsersController {
   async resetPassword(
     @Param('id') id: string,
     @Body() body: ResetPasswordDto,
-    @Request() req: ExpressRequest & { user?: any },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.usersService.resetPassword(
       id,
       body.temporaryPassword,
-      req.user,
+      req.user ? { id: req.user.sub, role: String(req.user.role) } : undefined,
     );
   }
 
   @Delete(':id')
   @Roles('OWNER', 'ADMIN')
-  async delete(
-    @Param('id') id: string,
-    @Request() req: ExpressRequest & { user?: any },
-  ) {
-    return this.usersService.delete(id, req.user);
+  async delete(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+    return this.usersService.delete(
+      id,
+      req.user ? { id: req.user.sub, role: String(req.user.role) } : undefined,
+    );
   }
 }
