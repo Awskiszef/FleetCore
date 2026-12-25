@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -69,7 +70,10 @@ export class VehiclesService {
     return createPaginatedResponse(
       data.map((vehicle) => ({
         ...vehicle,
-        customer: projectCustomerForRole(vehicle.customer, user?.role),
+        customer:
+          vehicle.customer && !vehicle.customer.deletedAt
+            ? projectCustomerForRole(vehicle.customer, user?.role)
+            : null,
       })),
       total,
       page,
@@ -82,12 +86,17 @@ export class VehiclesService {
       where: { id },
       include: {
         customer: true,
-        repairOrders: true,
+        repairOrders: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
     if (!vehicle) {
       return null;
     }
+    const activeCustomer =
+      vehicle.customer && !vehicle.customer.deletedAt ? vehicle.customer : null;
     if (user?.role === 'MECHANIC') {
       const assignedOrders = vehicle.repairOrders.filter(
         (order) => order.assignedMechanicId === user.sub,
@@ -97,11 +106,14 @@ export class VehiclesService {
       }
       return {
         ...vehicle,
-        customer: projectCustomerForRole(vehicle.customer, user.role),
+        customer: projectCustomerForRole(activeCustomer, user.role),
         repairOrders: assignedOrders,
       };
     }
-    return vehicle;
+    return {
+      ...vehicle,
+      customer: activeCustomer,
+    };
   }
 
   async update(id: string, data: Prisma.VehicleUpdateInput) {
@@ -112,6 +124,24 @@ export class VehiclesService {
   }
 
   async remove(id: string) {
+    const existing = await this.prisma.vehicle.findUnique({
+      where: { id },
+      include: {
+        repairOrders: {
+          where: { deletedAt: null },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException('Nie znaleziono pojazdu.');
+    }
+    if (existing.repairOrders && existing.repairOrders.length > 0) {
+      throw new ConflictException(
+        'Nie można usunąć pojazdu z aktywnymi zleceniami naprawy.',
+      );
+    }
     return this.prisma.vehicle.delete({
       where: { id },
     });

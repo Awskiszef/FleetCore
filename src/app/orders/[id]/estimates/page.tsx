@@ -39,6 +39,28 @@ interface WarehousePart {
   quantity: number;
 }
 
+interface EstimateItemRecord {
+  id: string;
+  name: string;
+  type: "PART" | "LABOR";
+  quantity: number;
+  unitPrice: string | number;
+  taxRate: string | number;
+  totalGross: string | number;
+}
+
+interface EstimateRecord {
+  id: string;
+  status: string;
+  validUntil?: string | null;
+  notes?: string | null;
+  totalNet: string | number;
+  totalGross: string | number;
+  createdAt: string;
+  createdByUser?: { fullName?: string | null } | null;
+  items?: EstimateItemRecord[];
+}
+
 interface DraftEstimateItem {
   name: string;
   type: "PART" | "LABOR";
@@ -102,8 +124,10 @@ export default function EstimatesPage() {
     user?.role === "RECEPTIONIST";
   const canDelete = user?.role === "OWNER" || user?.role === "ADMIN";
 
-  const [estimates, setEstimates] = useState<any[]>([]);
+  const [estimates, setEstimates] = useState<EstimateRecord[]>([]);
   const [warehouseParts, setWarehouseParts] = useState<WarehousePart[]>([]);
+  const [partsLoadError, setPartsLoadError] = useState<string | null>(null);
+  const [partSearchQuery, setPartSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
 
   // Form state
@@ -128,28 +152,121 @@ export default function EstimatesPage() {
     }
   };
 
-  const fetchWarehouseParts = async () => {
+  const fetchWarehouseParts = async (search?: string) => {
+    setPartsLoadError(null);
     try {
-      const res = await fetch(`${baseUrl}/parts?limit=200`);
-      if (res.ok) {
+      const allParts: WarehousePart[] = [];
+      let page = 1;
+      let totalPages = 1;
+
+      do {
+        const paramsObj = new URLSearchParams({
+          page: String(page),
+          limit: "100",
+        });
+        if (search?.trim()) {
+          paramsObj.set("search", search.trim());
+        }
+
+        const res = await fetch(`${baseUrl}/parts?${paramsObj.toString()}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          const msg = Array.isArray(err.message)
+            ? err.message.join(", ")
+            : err.message || `Błąd pobierania części z magazynu (HTTP ${res.status})`;
+          throw new Error(msg);
+        }
+
         const json = await res.json();
         const list = Array.isArray(json) ? json : json.data || [];
-        setWarehouseParts(list);
-      }
-    } catch {
-      // opcjonalny pomocnik wyboru z magazynu
+        allParts.push(...list);
+        totalPages = Number(json?.totalPages || 1);
+        page += 1;
+      } while (page <= totalPages && page <= 10);
+
+      setWarehouseParts(allParts);
+    } catch (error) {
+      const msg =
+        error instanceof Error
+          ? error.message
+          : "Nie udało się pobrać listy części z magazynu.";
+      setPartsLoadError(msg);
+      toast.error(msg);
     }
   };
 
   useEffect(() => {
-    void fetchEstimates();
-    void fetchWarehouseParts();
-  }, [params.id]);
+    let active = true;
+    const loadInitial = async () => {
+      try {
+        const res = await fetch(`${baseUrl}/estimates/repair-order/${params.id}`);
+        if (active && res.ok) {
+          setEstimates(await res.json());
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+
+      try {
+        const allParts: WarehousePart[] = [];
+        let page = 1;
+        let totalPages = 1;
+
+        do {
+          const paramsObj = new URLSearchParams({
+            page: String(page),
+            limit: "100",
+          });
+          const res = await fetch(`${baseUrl}/parts?${paramsObj.toString()}`);
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            const msg = Array.isArray(err.message)
+              ? err.message.join(", ")
+              : err.message ||
+                `Błąd pobierania części z magazynu (HTTP ${res.status})`;
+            throw new Error(msg);
+          }
+
+          const json = await res.json();
+          const list = Array.isArray(json) ? json : json.data || [];
+          allParts.push(...list);
+          totalPages = Number(json?.totalPages || 1);
+          page += 1;
+        } while (page <= totalPages && page <= 10);
+
+        if (active) {
+          setWarehouseParts(allParts);
+          setPartsLoadError(null);
+        }
+      } catch (error) {
+        if (!active) return;
+        const msg =
+          error instanceof Error
+            ? error.message
+            : "Nie udało się pobrać listy części z magazynu.";
+        setPartsLoadError(msg);
+        toast.error(msg);
+      }
+    };
+    void loadInitial();
+    return () => {
+      active = false;
+    };
+  }, [params.id, baseUrl]);
+
+  const filteredWarehouseParts = useMemo(() => {
+    const q = partSearchQuery.trim().toLowerCase();
+    if (!q) return warehouseParts;
+    return warehouseParts.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.oemNumber || "").toLowerCase().includes(q),
+    );
+  }, [warehouseParts, partSearchQuery]);
 
   const draftTotals = useMemo(() => {
-    let totalNet = 0;
-    let totalGross = 0;
-
     const perItem = items.map((item) => {
       const qty = parseInt(item.quantity, 10);
       const price = parseDecimalInput(
@@ -170,10 +287,15 @@ export default function EstimatesPage() {
 
       const net = roundMoney(qty * price);
       const gross = roundMoney(net * (1 + vat / 100));
-      totalNet = roundMoney(totalNet + net);
-      totalGross = roundMoney(totalGross + gross);
       return { net, gross };
     });
+
+    const totalNet = roundMoney(
+      perItem.reduce((sum, item) => sum + item.net, 0),
+    );
+    const totalGross = roundMoney(
+      perItem.reduce((sum, item) => sum + item.gross, 0),
+    );
 
     return {
       perItem,
@@ -448,6 +570,38 @@ export default function EstimatesPage() {
             </div>
 
             <div className="flex flex-col gap-3">
+              {(warehouseParts.length > 0 || partsLoadError) && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-zinc-900/40 border border-zinc-800/80 rounded-lg p-2.5">
+                  <div className="flex items-center gap-2 text-xs text-zinc-400">
+                    <Package className="w-4 h-4 text-amber-400 shrink-0" />
+                    {partsLoadError ? (
+                      <span className="text-red-400">{partsLoadError}</span>
+                    ) : (
+                      <span>
+                        Dostępnych części z magazynu: {warehouseParts.length}
+                      </span>
+                    )}
+                  </div>
+                  {partsLoadError ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void fetchWarehouseParts(partSearchQuery)}
+                      className="h-7 text-xs border-zinc-700 text-zinc-200"
+                    >
+                      Ponów
+                    </Button>
+                  ) : (
+                    <Input
+                      value={partSearchQuery}
+                      onChange={(e) => setPartSearchQuery(e.target.value)}
+                      placeholder="Filtruj części z magazynu..."
+                      className="bg-zinc-950 border-zinc-800 h-8 text-xs sm:max-w-[240px]"
+                    />
+                  )}
+                </div>
+              )}
               {items.map((item, index) => {
                 const itemSum = draftTotals.perItem[index] || {
                   net: 0,
@@ -476,7 +630,7 @@ export default function EstimatesPage() {
                               <option value="">
                                 Wstaw część z magazynu...
                               </option>
-                              {warehouseParts.map((part) => (
+                              {filteredWarehouseParts.map((part) => (
                                 <option key={part.id} value={part.id}>
                                   {part.name}
                                   {part.oemNumber
@@ -792,7 +946,7 @@ export default function EstimatesPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-800/40 text-zinc-300">
-                        {est.items.map((it: any) => (
+                        {est.items.map((it: EstimateItemRecord) => (
                           <tr key={it.id}>
                             <td className="py-2 pr-3 font-medium text-zinc-100">
                               {it.name}

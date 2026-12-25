@@ -28,14 +28,7 @@ export class CustomersController {
     @Body() createCustomerDto: CreateCustomerDto,
     @Request() req: ExpressRequest & { user?: { sub: string } },
   ) {
-    try {
-      return await this.customersService.create(
-        createCustomerDto,
-        req.user?.sub,
-      );
-    } catch (error) {
-      throw error;
-    }
+    return await this.customersService.create(createCustomerDto, req.user?.sub);
   }
 
   @Get()
@@ -67,15 +60,11 @@ export class CustomersController {
     @Body() updateCustomerDto: UpdateCustomerDto,
     @Request() req: ExpressRequest & { user?: { sub: string } },
   ) {
-    try {
-      return await this.customersService.update(
-        id,
-        updateCustomerDto,
-        req.user?.sub,
-      );
-    } catch (error) {
-      throw error;
-    }
+    return await this.customersService.update(
+      id,
+      updateCustomerDto,
+      req.user?.sub,
+    );
   }
 
   @Delete(':id')

@@ -141,27 +141,38 @@ export default function CalendarPage() {
     }
   };
 
-  const fetchLookups = async () => {
-    try {
-      const [cRes, vRes, mRes] = await Promise.all([
-        apiClient.getCustomers({ limit: 100 }),
-        apiClient.getVehicles({ limit: 100 }),
-        fetch(`${baseUrl}/appointments/mechanics`),
-      ]);
-      setCustomers(cRes.data);
-      setVehicles(vRes.data);
-      if (mRes.ok) {
-        setMechanics(await mRes.json());
-      }
-    } catch {
-      // silent
-    }
-  };
-
   useEffect(() => {
-    fetchAppointments();
-    fetchLookups();
-  }, []);
+    let active = true;
+    const loadInitial = async () => {
+      try {
+        const [apptRes, cRes, vRes, mRes] = await Promise.all([
+          fetch(`${baseUrl}/appointments`),
+          apiClient.getCustomers({ limit: 100 }),
+          apiClient.getVehicles({ limit: 100 }),
+          fetch(`${baseUrl}/appointments/mechanics`),
+        ]);
+        if (!active) return;
+        if (apptRes.ok) {
+          setAppointments(await apptRes.json());
+        }
+        setCustomers(cRes.data);
+        setVehicles(vRes.data);
+        if (mRes.ok) {
+          setMechanics(await mRes.json());
+        }
+      } catch {
+        if (active) {
+          toast.error("Nie udało się pobrać terminarza wizyt.");
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadInitial();
+    return () => {
+      active = false;
+    };
+  }, [baseUrl]);
 
   const weekDays = useMemo(() => {
     const start = getStartOfWeek(weekAnchor);
@@ -227,14 +238,14 @@ export default function CalendarPage() {
     try {
       const payload = {
         title: formData.title.trim(),
-        customerId: formData.customerId || undefined,
-        vehicleId: formData.vehicleId || undefined,
-        assignedMechanicId: formData.assignedMechanicId || undefined,
-        bayName: formData.bayName.trim() || undefined,
+        customerId: formData.customerId || null,
+        vehicleId: formData.vehicleId || null,
+        assignedMechanicId: formData.assignedMechanicId || null,
+        bayName: formData.bayName.trim() || null,
         startTime: new Date(formData.startTime).toISOString(),
         endTime: new Date(formData.endTime).toISOString(),
         status: formData.status,
-        notes: formData.notes.trim() || undefined,
+        notes: formData.notes.trim() || null,
       };
       const res = await fetch(
         editing

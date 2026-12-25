@@ -56,9 +56,9 @@ export class VinDecoderService {
         return null;
       }
 
-      const payload = (await response.json().catch(() => null)) as
-        | NhtsaDecodeResponse
-        | null;
+      const payload = (await response
+        .json()
+        .catch(() => null)) as NhtsaDecodeResponse | null;
       const row = payload?.Results?.[0];
       if (!row) {
         return null;

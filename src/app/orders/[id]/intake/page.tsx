@@ -32,6 +32,17 @@ interface IntakeAttachment {
   createdAt: string;
 }
 
+interface IntakeRecord {
+  id: string;
+  mileage?: number | null;
+  fuelLevel?: number | null;
+  damages?: string | null;
+  equipment?: string | null;
+  createdAt: string;
+  createdByUser?: { fullName?: string | null } | null;
+  attachments?: IntakeAttachment[];
+}
+
 interface StagedPhoto {
   id: string;
   file: File;
@@ -58,7 +69,7 @@ export default function IntakeProtocolPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [intake, setIntake] = useState<any>(null);
+  const [intake, setIntake] = useState<IntakeRecord | null>(null);
   const [stagedPhotos, setStagedPhotos] = useState<StagedPhoto[]>([]);
   const [lightbox, setLightbox] = useState<{
     url: string;
@@ -67,7 +78,10 @@ export default function IntakeProtocolPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stagedPhotosRef = useRef<StagedPhoto[]>([]);
-  stagedPhotosRef.current = stagedPhotos;
+
+  useEffect(() => {
+    stagedPhotosRef.current = stagedPhotos;
+  }, [stagedPhotos]);
 
   const [formData, setFormData] = useState({
     mileage: "",
@@ -133,8 +147,59 @@ export default function IntakeProtocolPage() {
   };
 
   useEffect(() => {
-    void fetchIntake();
-  }, [params.id]);
+    let active = true;
+    const loadIntake = async () => {
+      try {
+        const res = await fetch(`${baseUrl}/intakes/repair-order/${params.id}`);
+        if (!active) return;
+        if (!res.ok) {
+          if (res.status === 404) {
+            setIntake(null);
+            return;
+          }
+          throw new Error(`Nie udało się pobrać protokołu: HTTP ${res.status}`);
+        }
+
+        const responseText = await res.text();
+        if (!active) return;
+        if (!responseText.trim()) {
+          setIntake(null);
+          return;
+        }
+
+        const data: IntakeRecord | null = JSON.parse(responseText);
+        if (!data || !data.id) {
+          setIntake(null);
+          return;
+        }
+
+        setIntake(data);
+        setFormData({
+          mileage:
+            data.mileage !== null && data.mileage !== undefined
+              ? String(data.mileage)
+              : "",
+          fuelLevel:
+            data.fuelLevel !== null && data.fuelLevel !== undefined
+              ? String(data.fuelLevel)
+              : "50",
+          damages: data.damages || "",
+          equipment: data.equipment || "",
+        });
+      } catch (error) {
+        if (!active) return;
+        console.error("Failed to fetch intake:", error);
+        setIntake(null);
+        toast.error("Nie udało się pobrać protokołu przyjęcia.");
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadIntake();
+    return () => {
+      active = false;
+    };
+  }, [params.id, baseUrl]);
 
   const addPhotoFiles = (fileList: FileList | File[]) => {
     const incoming = Array.from(fileList);
@@ -580,7 +645,7 @@ export default function IntakeProtocolPage() {
               </Button>
             </div>
           </div>
-        ) : (
+        ) : intake ? (
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-emerald-400 bg-emerald-500/10 p-4 rounded-lg border border-emerald-500/20 text-sm text-center">
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <span>
@@ -592,7 +657,7 @@ export default function IntakeProtocolPage() {
               • Edycja zablokowana
             </span>
           </div>
-        )}
+        ) : null}
       </GlassCard>
 
       {/* Lightbox podglądu zdjęcia */}

@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -105,7 +106,12 @@ export class CustomersService {
     const [data, total] = await Promise.all([
       this.prisma.customer.findMany({
         where,
-        include: { vehicles: true },
+        include: {
+          vehicles: {
+            where: { deletedAt: null },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
         skip,
         take: limit,
         orderBy: query?.sortBy
@@ -132,8 +138,14 @@ export class CustomersService {
     const customer = await this.prisma.customer.findUnique({
       where: { id },
       include: {
-        vehicles: true,
-        repairOrders: true,
+        vehicles: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+        },
+        repairOrders: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
     if (!customer) {
@@ -185,6 +197,29 @@ export class CustomersService {
   }
 
   async remove(id: string, userId?: string) {
+    const existing = await this.prisma.customer.findUnique({
+      where: { id },
+      include: {
+        vehicles: { where: { deletedAt: null }, select: { id: true }, take: 1 },
+        repairOrders: {
+          where: { deletedAt: null },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException('Nie znaleziono klienta.');
+    }
+    if (
+      (existing.vehicles && existing.vehicles.length > 0) ||
+      (existing.repairOrders && existing.repairOrders.length > 0)
+    ) {
+      throw new ConflictException(
+        'Nie można usunąć klienta, który ma przypisane aktywne pojazdy lub zlecenia.',
+      );
+    }
+
     const deleted = await this.prisma.customer.delete({
       where: { id },
     });

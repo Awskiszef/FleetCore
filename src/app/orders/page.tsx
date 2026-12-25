@@ -35,7 +35,6 @@ export default function RepairOrdersPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customersList, setCustomersList] = useState<Customer[]>([]);
   const [vehiclesList, setVehiclesList] = useState<Vehicle[]>([]);
-  const [filteredVehicles, setFilteredVehicles] = useState<Vehicle[]>([]);
 
   const [formData, setFormData] = useState({
     customerId: "",
@@ -72,7 +71,25 @@ export default function RepairOrdersPage() {
   };
 
   useEffect(() => {
-    fetchOrders();
+    let active = true;
+    const loadOrders = async () => {
+      try {
+        const page = Number(searchParams.get("page")) || 1;
+        const search = searchParams.get("search") || "";
+        const result = await apiClient.getRepairOrders({ page, limit: 20, search });
+        if (!active) return;
+        setOrders(result.data);
+        setPagination({ page: result.page, limit: result.limit, totalPages: result.totalPages });
+      } catch {
+        if (active) setOrders([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadOrders();
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {
@@ -93,19 +110,9 @@ export default function RepairOrdersPage() {
     router.replace(`${pathname}?${params.toString()}`);
   };
 
-  // Update available vehicles when customer changes
-  useEffect(() => {
-    if (formData.customerId) {
-      setFilteredVehicles(vehiclesList.filter((v: any) => v.customerId === formData.customerId));
-      // Auto-select first vehicle if any
-      const matching = vehiclesList.filter((v: any) => v.customerId === formData.customerId);
-      if (matching.length === 1 && formData.vehicleId === "") {
-        setFormData(prev => ({ ...prev, vehicleId: matching[0].id }));
-      }
-    } else {
-      setFilteredVehicles(vehiclesList);
-    }
-  }, [formData.customerId, vehiclesList, formData.vehicleId]);
+  const filteredVehicles = formData.customerId
+    ? vehiclesList.filter((v) => v.customerId === formData.customerId)
+    : vehiclesList;
 
   const openAddDialog = () => {
     fetchDropdownData();
@@ -163,7 +170,7 @@ export default function RepairOrdersPage() {
 
       const responseText = await response.text();
 
-      let responseData: any = null;
+      let responseData: { message?: string | string[] } | null = null;
 
       if (responseText.trim()) {
         try {
@@ -238,7 +245,15 @@ export default function RepairOrdersPage() {
                 <select
                   id="customerId"
                   value={formData.customerId}
-                  onChange={e => setFormData({ ...formData, customerId: e.target.value, vehicleId: "" })}
+                  onChange={e => {
+                    const nextCustomerId = e.target.value;
+                    const matching = vehiclesList.filter((v) => v.customerId === nextCustomerId);
+                    setFormData({
+                      ...formData,
+                      customerId: nextCustomerId,
+                      vehicleId: matching.length === 1 ? matching[0].id : "",
+                    });
+                  }}
                   className="flex h-10 w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500 text-zinc-100"
                 >
                   <option value="">-- Wybierz klienta --</option>
@@ -311,9 +326,9 @@ export default function RepairOrdersPage() {
             />
           </div>
           <div className="flex gap-2">
-            <div className="text-xs font-medium px-3 py-1.5 rounded-full bg-zinc-800/50 text-zinc-400 border border-zinc-800 flex items-center gap-1.5">
+                  <div className="text-xs font-medium px-3 py-1.5 rounded-full bg-zinc-800/50 text-zinc-400 border border-zinc-800 flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]"></span>
-              Aktywne naprawy: <span className="text-zinc-100 ml-1">{orders.filter(o => o.status === 'IN_PROGRESS' || o.status === 'PENDING').length}</span>
+              Aktywne naprawy: <span className="text-zinc-100 ml-1">{orders.filter(o => !['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(o.status)).length}</span>
             </div>
           </div>
         </div>
@@ -364,7 +379,7 @@ export default function RepairOrdersPage() {
                           {
                             "NEW": "NOWE", "WAITING": "OCZEKUJE", "DIAGNOSING": "DIAGNOZA",
                             "REPAIRING": "W NAPRAWIE", "TESTING": "TESTY", "READY": "GOTOWE",
-                            "COMPLETED": "ZAKOŃCZONE", "CANCELLED": "ANULOWANE"
+                            "COMPLETED": "ZAKOŃCZONE", "DELIVERED": "WYDANE", "CANCELLED": "ANULOWANE"
                           }[order.status as string] || order.status
                         }
                       </span>

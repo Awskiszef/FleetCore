@@ -1,8 +1,6 @@
 import { RolesGuard } from './roles.guard';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
-import { Role } from '@prisma/client';
-import { ROLES_KEY } from './roles.decorator';
 
 describe('RolesGuard', () => {
   let guard: RolesGuard;

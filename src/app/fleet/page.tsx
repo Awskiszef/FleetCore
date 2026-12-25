@@ -54,7 +54,7 @@ export default function FleetPage() {
         const data = await response.json();
         setVehicles(data);
       }
-    } catch (e) {
+    } catch {
       toast.error("Nie udało się pobrać floty");
     } finally {
       setIsLoading(false);
@@ -62,7 +62,23 @@ export default function FleetPage() {
   };
 
   useEffect(() => {
-    fetchVehicles();
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/fleet`);
+        if (active && response.ok) {
+          setVehicles(await response.json());
+        }
+      } catch {
+        if (active) toast.error("Nie udało się pobrać floty");
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleAddVehicle = async (e: React.FormEvent) => {

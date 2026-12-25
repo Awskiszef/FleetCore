@@ -3,6 +3,12 @@ import { readAddress, streetLine } from '../common/address';
 import type { Customer } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
 
+export interface InfaktInvoiceVerificationResult {
+  status: 'exists' | 'not_found' | 'unavailable';
+  httpStatus?: number;
+  message?: string;
+}
+
 interface DetectedTaxProfile {
   domesticTaxSymbol: string | null;
   vatExemptionReason: number | null;
@@ -24,6 +30,8 @@ const VAT_DIVISORS: Record<string, number> = {
   zw: 1,
   np: 1,
 };
+
+const INFAKT_TIMEOUT_MS = 10000;
 
 @Injectable()
 export class InfaktService {
@@ -57,6 +65,7 @@ export class InfaktService {
     try {
       const response = await fetch(`${this.apiUrl}/invoices.json?limit=10`, {
         headers,
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
       });
       if (!response.ok) {
         return {
@@ -66,7 +75,7 @@ export class InfaktService {
         };
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as { entities?: any[] };
       const entities: any[] = Array.isArray(data?.entities)
         ? data.entities
         : [];
@@ -131,7 +140,8 @@ export class InfaktService {
     const fullName = String(customerData.fullName || '').trim();
     const nameParts = fullName.split(/\s+/).filter(Boolean);
     const firstName = customerData.firstName || nameParts[0] || 'Klient';
-    const lastName = customerData.lastName || nameParts.slice(1).join(' ') || '-';
+    const lastName =
+      customerData.lastName || nameParts.slice(1).join(' ') || '-';
 
     const clientPayload = {
       client: {
@@ -164,10 +174,12 @@ export class InfaktService {
       try {
         const response = await fetch(
           `${this.apiUrl}/clients.json?q[company_name_or_nip_eq]=${encodeURIComponent(cleanNip)}`,
-          { headers },
+          { headers, signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS) },
         );
-        const data = await response.json();
-        if (data?.entities?.length > 0) {
+        const data = (await response.json()) as {
+          entities?: Array<{ id: number }>;
+        };
+        if (data?.entities && data.entities.length > 0) {
           clientId = data.entities[0].id;
         }
       } catch (e) {
@@ -180,12 +192,14 @@ export class InfaktService {
         method: 'PUT',
         headers,
         body: JSON.stringify(clientPayload),
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
       });
     } else {
       const response = await fetch(`${this.apiUrl}/clients.json`, {
         method: 'POST',
         headers,
         body: JSON.stringify(clientPayload),
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
       });
 
       if (!response.ok) {
@@ -196,7 +210,7 @@ export class InfaktService {
         );
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as { id: number };
       clientId = data.id;
     }
 
@@ -366,7 +380,7 @@ export class InfaktService {
     const headers = await this.getHeaders();
     const publicSettings = await this.settingsService
       .getPublicSettings()
-      .catch(() => ({} as Record<string, string>));
+      .catch((): Record<string, string> => ({}));
 
     const configuredVatRate = (publicSettings.infaktVatRate || 'auto').trim();
     const configuredFlatRate = (publicSettings.infaktFlatRate || 'auto').trim();
@@ -469,10 +483,11 @@ export class InfaktService {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
       });
 
       if (response.ok) {
-        const data = await response.json();
+        const data = (await response.json()) as { id: number; uuid: string };
         return {
           id: data.id,
           uuid: data.uuid,
@@ -500,11 +515,15 @@ export class InfaktService {
 
   // Zmień status faktury
   async updateInvoiceStatus(invoiceId: string, status: string): Promise<void> {
-    const response = await fetch(`${this.apiUrl}/invoices/${invoiceId}.json`, {
-      method: 'PUT',
-      headers: await this.getHeaders(),
-      body: JSON.stringify({ invoice: { status } }),
-    });
+    const response = await fetch(
+      `${this.apiUrl}/invoices/${encodeURIComponent(invoiceId)}.json`,
+      {
+        method: 'PUT',
+        headers: await this.getHeaders(),
+        body: JSON.stringify({ invoice: { status } }),
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
+      },
+    );
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
@@ -515,27 +534,69 @@ export class InfaktService {
     }
   }
 
-  // 3. Sprawdź czy faktura istnieje
-  async checkInvoiceExists(invoiceId: string): Promise<boolean> {
+  // 3. Zweryfikuj stan faktury w inFakt (rozróżnia potwierdzone 404 od awarii sieci / 5xx)
+  async verifyInvoiceStatus(
+    invoiceId: string,
+  ): Promise<InfaktInvoiceVerificationResult> {
+    if (!invoiceId || invoiceId.startsWith('PENDING:')) {
+      return {
+        status: 'unavailable',
+        message: 'Faktura jest w trakcie wystawiania.',
+      };
+    }
+
     try {
+      const headers = await this.getHeaders();
       const response = await fetch(
-        `${this.apiUrl}/invoices/${invoiceId}.json`,
+        `${this.apiUrl}/invoices/${encodeURIComponent(invoiceId)}.json`,
         {
-          headers: await this.getHeaders(),
+          headers,
+          signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
         },
       );
-      return response.ok;
-    } catch {
-      return false;
+
+      if (response.ok) {
+        return { status: 'exists', httpStatus: response.status };
+      }
+
+      if (response.status === 404) {
+        return { status: 'not_found', httpStatus: 404 };
+      }
+
+      this.logger.warn(
+        `inFakt zwrócił HTTP ${response.status} przy weryfikacji faktury ${invoiceId}.`,
+      );
+      return {
+        status: 'unavailable',
+        httpStatus: response.status,
+        message: `Usługa inFakt zwróciła HTTP ${response.status} — nie można teraz potwierdzić stanu faktury.`,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Błąd połączenia z inFakt podczas sprawdzania faktury ${invoiceId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return {
+        status: 'unavailable',
+        message:
+          error instanceof HttpException
+            ? error.message
+            : 'Brak połączenia z inFakt podczas weryfikacji faktury.',
+      };
     }
+  }
+
+  async checkInvoiceExists(invoiceId: string): Promise<boolean> {
+    const verification = await this.verifyInvoiceStatus(invoiceId);
+    return verification.status === 'exists';
   }
 
   // 4. Pobierz PDF
   async downloadInvoicePdf(invoiceId: string): Promise<ArrayBuffer> {
     const response = await fetch(
-      `${this.apiUrl}/invoices/${invoiceId}/pdf.json?document_type=original`,
+      `${this.apiUrl}/invoices/${encodeURIComponent(invoiceId)}/pdf.json?document_type=original`,
       {
         headers: await this.getHeaders(),
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
       },
     );
     if (!response.ok) {
@@ -556,6 +617,7 @@ export class InfaktService {
       `${this.apiUrl}/invoices.json?q[invoice_date_gteq]=${startDate}&q[invoice_date_lteq]=${endDate}&limit=100`,
       {
         headers: await this.getHeaders(),
+        signal: AbortSignal.timeout(INFAKT_TIMEOUT_MS),
       },
     );
 
@@ -566,7 +628,7 @@ export class InfaktService {
       );
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as { entities?: any[] };
     return data.entities || [];
   }
 }

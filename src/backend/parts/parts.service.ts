@@ -1,4 +1,8 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { InventoryTransactionType, Prisma } from '@prisma/client';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -168,11 +172,15 @@ export class PartsService {
     userAgent?: string,
   ) {
     if (type !== 'IN' && type !== 'OUT') {
-      throw new BadRequestException('Dozwolony typ ruchu magazynowego: IN lub OUT.');
+      throw new BadRequestException(
+        'Dozwolony typ ruchu magazynowego: IN lub OUT.',
+      );
     }
     const quantity = Number(rawQuantity);
     if (!Number.isInteger(quantity) || quantity <= 0) {
-      throw new BadRequestException('Ilość musi być dodatnią liczbą całkowitą.');
+      throw new BadRequestException(
+        'Ilość musi być dodatnią liczbą całkowitą.',
+      );
     }
 
     const part = await this.prisma.part.findUnique({ where: { id: partId } });
@@ -207,7 +215,9 @@ export class PartsService {
           userId,
           notes:
             notes?.trim() ||
-            (type === 'IN' ? 'Przyjęcie na magazyn' : 'Ręczne wydanie z magazynu'),
+            (type === 'IN'
+              ? 'Przyjęcie na magazyn'
+              : 'Ręczne wydanie z magazynu'),
         },
       });
 
@@ -218,7 +228,11 @@ export class PartsService {
           entity: 'Part',
           entityId: partId,
           oldValues: { quantity: part.quantity } as any,
-          newValues: { quantity: updatedPart.quantity, delta: quantity, notes } as any,
+          newValues: {
+            quantity: updatedPart.quantity,
+            delta: quantity,
+            notes,
+          } as any,
           ipAddress,
           userAgent,
         },

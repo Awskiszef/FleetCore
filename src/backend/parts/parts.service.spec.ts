@@ -26,8 +26,20 @@ describe('PartsService (ruchy magazynowe i alerty)', () => {
 
   it('wykrywa części poniżej progu minimalnego z uwzględnieniem rezerwacji', async () => {
     prisma.part.findMany.mockResolvedValue([
-      { id: '1', name: 'Filtr', quantity: 5, reservedQuantity: 4, minQuantity: 2 },
-      { id: '2', name: 'Olej', quantity: 10, reservedQuantity: 0, minQuantity: 2 },
+      {
+        id: '1',
+        name: 'Filtr',
+        quantity: 5,
+        reservedQuantity: 4,
+        minQuantity: 2,
+      },
+      {
+        id: '2',
+        name: 'Olej',
+        quantity: 10,
+        reservedQuantity: 0,
+        minQuantity: 2,
+      },
     ]);
 
     const low = await service.getLowStock();

@@ -78,10 +78,11 @@ async function bootstrap() {
     );
   } catch (error) {
     console.error('Wystąpił błąd:', error);
+    process.exitCode = 1;
   } finally {
     rl.close();
     await app.close();
   }
 }
 
-bootstrap();
+void bootstrap();

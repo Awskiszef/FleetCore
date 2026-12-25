@@ -8,7 +8,11 @@ import { projectCustomerForRole } from '../common/pii';
 import { CreateEstimateDto } from './dto/create-estimate.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { EstimateItemType, EstimateStatus } from '@prisma/client';
+import {
+  EstimateItemType,
+  EstimateStatus,
+  RepairOrderStatus,
+} from '@prisma/client';
 import pdfMake from 'pdfmake';
 import type {
   Content,
@@ -46,8 +50,29 @@ export class EstimatesService {
     private settingsService: SettingsService,
   ) {}
 
+  private assertOrderMutableForEstimate(status?: RepairOrderStatus | null) {
+    if (
+      status === 'COMPLETED' ||
+      status === 'DELIVERED' ||
+      status === 'CANCELLED'
+    ) {
+      throw new ForbiddenException(
+        'Nie można dodawać, zmieniać ani stosować kosztorysu dla zamkniętego lub anulowanego zlecenia.',
+      );
+    }
+  }
+
   async create(createEstimateDto: CreateEstimateDto, userId: string) {
     const { repairOrderId, validUntil, notes, items } = createEstimateDto;
+
+    const order = await this.prisma.repairOrder.findUnique({
+      where: { id: repairOrderId },
+      select: { id: true, status: true },
+    });
+    if (!order) {
+      throw new NotFoundException('Nie znaleziono zlecenia naprawy.');
+    }
+    this.assertOrderMutableForEstimate(order.status);
 
     let totalNet = 0;
     let totalGross = 0;
@@ -165,6 +190,8 @@ export class EstimatesService {
 
   async updateStatus(id: string, status: EstimateStatus, userId?: string) {
     const existing = await this.findOne(id);
+    this.assertOrderMutableForEstimate(existing.repairOrder?.status);
+
     const updated = await this.prisma.estimate.update({
       where: { id },
       data: { status },
@@ -187,15 +214,46 @@ export class EstimatesService {
 
   async convertToOrder(id: string, userId?: string) {
     const estimate = await this.findOne(id);
+    this.assertOrderMutableForEstimate(estimate.repairOrder?.status);
 
-    const laborNet = roundCurrency(
+    // Ujednolicamy rozliczenie do wartości brutto na poziomie zlecenia naprawy,
+    // aby robocizna i koszt całkowity nie mieszały kwot netto z brutto.
+    const laborGross = roundCurrency(
       estimate.items
         .filter((i) => i.type === EstimateItemType.LABOR)
-        .reduce((sum, i) => sum + Number(i.totalNet), 0),
+        .reduce((sum, i) => sum + Number(i.totalGross), 0),
     );
     const totalGross = roundCurrency(Number(estimate.totalGross));
 
     return this.prisma.$transaction(async (tx) => {
+      const rawFn = (tx as { $queryRaw?: (...args: any[]) => Promise<unknown> })
+        .$queryRaw;
+      if (typeof rawFn === 'function') {
+        await (tx as any)
+          .$queryRaw`SELECT id FROM "RepairOrder" WHERE id = ${estimate.repairOrderId} AND "deletedAt" IS NULL FOR UPDATE`;
+      }
+
+      const orderRepo = tx.repairOrder ?? this.prisma.repairOrder;
+      const lockedOrder = await orderRepo.findUnique({
+        where: { id: estimate.repairOrderId },
+        select: { id: true, status: true },
+      });
+      if (!lockedOrder) {
+        throw new NotFoundException('Nie znaleziono zlecenia naprawy.');
+      }
+      this.assertOrderMutableForEstimate(lockedOrder.status);
+
+      if (typeof tx.estimate.updateMany === 'function') {
+        await tx.estimate.updateMany({
+          where: {
+            repairOrderId: estimate.repairOrderId,
+            id: { not: id },
+            status: EstimateStatus.ACCEPTED,
+          },
+          data: { status: EstimateStatus.EXPIRED },
+        });
+      }
+
       const updatedEstimate = await tx.estimate.update({
         where: { id },
         data: { status: EstimateStatus.ACCEPTED },
@@ -206,7 +264,7 @@ export class EstimatesService {
         data: {
           estimatedCost: totalGross,
           finalCost: totalGross,
-          ...(laborNet > 0 ? { laborCost: laborNet } : {}),
+          laborCost: laborGross,
         },
       });
 
@@ -215,7 +273,7 @@ export class EstimatesService {
           repairOrderId: estimate.repairOrderId,
           status: updatedOrder.status,
           userId,
-          notes: `Zaakceptowano kosztorys #${id.substring(0, 8).toUpperCase()} (${formatPlCurrency(totalGross)})`,
+          notes: `Zaakceptowano kosztorys #${id.substring(0, 8).toUpperCase()} (${formatPlCurrency(totalGross)} brutto)`,
         },
       });
 
@@ -228,7 +286,7 @@ export class EstimatesService {
           newValues: {
             repairOrderId: estimate.repairOrderId,
             estimatedCost: totalGross,
-            laborCost: laborNet,
+            laborCost: laborGross,
           } as any,
         },
       });
@@ -238,7 +296,8 @@ export class EstimatesService {
   }
 
   async remove(id: string, userId?: string) {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
+    this.assertOrderMutableForEstimate(existing.repairOrder?.status);
     const deleted = await this.prisma.estimate.delete({ where: { id } });
 
     await this.prisma.auditLog.create({

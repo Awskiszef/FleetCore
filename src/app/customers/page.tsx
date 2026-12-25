@@ -52,7 +52,27 @@ export default function CustomersPage() {
   };
 
   useEffect(() => {
-    fetchCustomers();
+    let active = true;
+    const loadCustomers = async () => {
+      try {
+        const page = Number(searchParams.get("page")) || 1;
+        const search = searchParams.get("search") || "";
+        const result = await apiClient.getCustomers({ page, limit: 20, search });
+        if (!active) return;
+        setCustomers(result.data as CustomerWithVehicles[]);
+        setPagination({ page: result.page, limit: result.limit, totalPages: result.totalPages });
+      } catch {
+        if (!active) return;
+        toast.error("Nie udało się pobrać bazy klientów.");
+        setCustomers([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadCustomers();
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const handleSearchChange = (val: string) => {

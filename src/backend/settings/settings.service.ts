@@ -112,7 +112,7 @@ export class SettingsService {
         let decrypted = decipher.update(encryptedText);
         decrypted = Buffer.concat([decrypted, decipher.final()]);
         return decrypted.toString('utf8');
-      } catch (e) {
+      } catch {
         this.logger.error(
           'Failed to decrypt GCM secret (integrity compromised or wrong key)',
         );

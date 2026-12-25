@@ -85,6 +85,33 @@ export default function FleetVehicleProfilePage() {
     notes: ""
   });
 
+  useEffect(() => {
+    let active = true;
+    const loadVehicle = async () => {
+      try {
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL || "/api"}/fleet/${vehicleId}`,
+        );
+        if (!active) return;
+        if (response.ok) {
+          const data = await response.json();
+          setVehicle(data);
+        } else {
+          toast.error("Nie znaleziono pojazdu");
+          router.push("/fleet");
+        }
+      } catch {
+        if (active) toast.error("Błąd połączenia");
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void loadVehicle();
+    return () => {
+      active = false;
+    };
+  }, [vehicleId, router]);
+
   const fetchVehicle = async () => {
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || '/api'}/fleet/${vehicleId}`);
@@ -95,16 +122,12 @@ export default function FleetVehicleProfilePage() {
         toast.error("Nie znaleziono pojazdu");
         router.push("/fleet");
       }
-    } catch (e) {
+    } catch {
       toast.error("Błąd połączenia");
     } finally {
       setIsLoading(false);
     }
   };
-
-  useEffect(() => {
-    fetchVehicle();
-  }, [vehicleId]);
 
   const handleAddLog = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -290,7 +313,7 @@ export default function FleetVehicleProfilePage() {
         
         {vehicle.logs.length === 0 ? (
           <div className="text-center p-12 bg-zinc-900/30 rounded-xl border border-dashed border-zinc-800">
-            <p className="text-zinc-500">Brak historii. Kliknij "Dodaj wpis", aby zapisać tankowanie lub serwis.</p>
+            <p className="text-zinc-500">Brak historii. Kliknij &quot;Dodaj wpis&quot;, aby zapisać tankowanie lub serwis.</p>
           </div>
         ) : (
           <div className="relative border-l border-zinc-800 ml-4 space-y-8 pb-4">

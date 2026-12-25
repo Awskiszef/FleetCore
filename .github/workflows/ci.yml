@@ -25,14 +25,20 @@ jobs:
     - name: Generate Prisma Client
       run: npx prisma generate
 
+    - name: Typecheck Backend
+      run: npm run typecheck:backend
+
     - name: Lint Backend
       run: npm run lint:backend
 
     - name: Build Backend
       run: npm run build:backend
 
-    - name: Test Backend
+    - name: Test Backend Unit
       run: npm run test
+
+    - name: Test Backend E2E
+      run: npm run test:e2e
 
     - name: Lint Frontend
       run: npm run lint:frontend

@@ -43,6 +43,11 @@ echo "Applying user tokenVersion for session revocation..."
   --file prisma/migrations/20261225210000_token_version/migration.sql \
   --schema prisma/schema.prisma
 
+echo "Applying unique active repairOrderId index on appointments..."
+./node_modules/.bin/prisma db execute \
+  --file prisma/migrations/20261225220000_appointment_unique_order/migration.sql \
+  --schema prisma/schema.prisma
+
 echo "Applying database check constraints..."
 node prisma/add-constraints.js
 

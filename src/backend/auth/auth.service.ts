@@ -17,13 +17,13 @@ export class AuthService {
       user.passwordHash &&
       (await bcrypt.compare(pass, user.passwordHash))
     ) {
-      const { passwordHash, tokenVersion, ...result } = user;
+      const { passwordHash: _passwordHash, tokenVersion, ...result } = user;
       return { ...result, tokenVersion };
     }
     return null;
   }
 
-  async login(user: any) {
+  login(user: any) {
     const payload = {
       email: user.email,
       sub: user.id,
@@ -31,10 +31,14 @@ export class AuthService {
       mustChangePassword: user.mustChangePassword,
       tokenVersion: user.tokenVersion ?? 0,
     };
-    const { passwordHash, tokenVersion, ...userWithoutPassword } = user;
-    return {
+    const {
+      passwordHash: _passwordHash,
+      tokenVersion: _tokenVersion,
+      ...userWithoutPassword
+    } = user;
+    return Promise.resolve({
       access_token: this.jwtService.sign(payload),
       user: userWithoutPassword,
-    };
+    });
   }
 }

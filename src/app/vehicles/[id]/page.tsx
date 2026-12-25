@@ -12,17 +12,24 @@ import { Trash2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
-import { Vehicle } from "@/types/models";
+import { RepairOrder, Vehicle } from "@/types/models";
+
+interface AttachmentItem {
+  id: string;
+  originalFileName?: string | null;
+  fileName?: string | null;
+  mimeType?: string | null;
+}
 
 export type VehicleDetail = Vehicle & {
-  repairOrders?: any[];
+  repairOrders?: RepairOrder[];
 };
 
 export default function VehicleProfilePage() {
   const params = useParams();
   const router = useRouter();
   const [vehicle, setVehicle] = useState<VehicleDetail | null>(null);
-  const [attachments, setAttachments] = useState<any[]>([]);
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -536,12 +543,13 @@ export default function VehicleProfilePage() {
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mt-4">
             {attachments.length > 0 ? (
               attachments.map((att, idx) => {
-                const isImage = att.mimeType?.startsWith('image/');
+                const isImage = Boolean(att.mimeType?.startsWith('image/'));
+                const fileLabel = att.originalFileName || att.fileName || "Załącznik";
                 return (
                   <div key={idx} className="group relative aspect-square rounded-xl overflow-hidden border border-zinc-800 bg-zinc-900/50 hover:border-purple-500/50 transition-colors flex items-center justify-center">
-                    <AttachmentPreview id={att.id} alt={att.originalFileName || att.fileName} isImage={isImage} />
+                    <AttachmentPreview id={att.id} alt={fileLabel} isImage={isImage} />
                     <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-2">
-                      <span className="text-[10px] text-zinc-300 truncate">{att.originalFileName || att.fileName}</span>
+                      <span className="text-[10px] text-zinc-300 truncate">{fileLabel}</span>
                     </div>
                   </div>
                 );
@@ -550,7 +558,7 @@ export default function VehicleProfilePage() {
               <div className="col-span-full py-12 text-center text-zinc-500 flex flex-col items-center">
                 <ImageIcon className="w-12 h-12 mb-3 opacity-20" />
                 <p>Brak zdjęć pojazdu.</p>
-                <p className="text-xs mt-1">Kliknij "Wgraj Zdjęcie", aby dodać pierwsze.</p>
+                <p className="text-xs mt-1">Kliknij &quot;Wgraj Zdjęcie&quot;, aby dodać pierwsze.</p>
               </div>
             )}
           </div>

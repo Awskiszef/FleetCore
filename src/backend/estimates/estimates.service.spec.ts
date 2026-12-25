@@ -1,6 +1,6 @@
 const mockSetFonts = jest.fn();
 const mockGetBuffer = jest.fn();
-const mockCreatePdf = jest.fn(() => ({ getBuffer: mockGetBuffer }));
+const mockCreatePdf = jest.fn((_docDef: any) => ({ getBuffer: mockGetBuffer }));
 
 jest.mock('pdfmake', () => ({
   __esModule: true,
@@ -10,7 +10,7 @@ jest.mock('pdfmake', () => ({
   },
 }));
 
-import { ValidationPipe } from '@nestjs/common';
+import { ForbiddenException, ValidationPipe } from '@nestjs/common';
 import { EstimatesService } from './estimates.service';
 import { CreateEstimateDto } from './dto/create-estimate.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,7 +23,16 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
     estimate: {
       create: jest.Mock;
       findUnique: jest.Mock;
+      update: jest.Mock;
+      updateMany: jest.Mock;
     };
+    repairOrder: {
+      findUnique: jest.Mock;
+      update: jest.Mock;
+    };
+    repairOrderHistory: { create: jest.Mock };
+    auditLog: { create: jest.Mock };
+    $transaction: jest.Mock;
   };
   let settingsMock: { getPublicSettings: jest.Mock };
 
@@ -35,7 +44,16 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
       estimate: {
         create: jest.fn(),
         findUnique: jest.fn(),
+        update: jest.fn(),
+        updateMany: jest.fn(),
       },
+      repairOrder: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      repairOrderHistory: { create: jest.fn() },
+      auditLog: { create: jest.fn() },
+      $transaction: jest.fn(),
     };
     settingsMock = {
       getPublicSettings: jest.fn().mockResolvedValue({
@@ -140,6 +158,10 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
   });
 
   it('zaokrągla kwoty do 2 miejsc po przecinku przy tworzeniu kosztorysu', async () => {
+    prismaMock.repairOrder.findUnique.mockResolvedValue({
+      id: 'ro-1',
+      status: 'DIAGNOSING',
+    });
     prismaMock.estimate.create.mockImplementation(async ({ data }) => data);
 
     const created = await service.create(
@@ -227,5 +249,75 @@ describe('EstimatesService (PDF i polskie znaki)', () => {
     expect(valid.items[0].name).toBe('Klocki hamulcowe');
     expect(valid.items[0].quantity).toBe(2);
     expect(valid.items[0].unitPrice).toBe(150.5);
+  });
+
+  it('przenosi spójne kwoty brutto z kosztorysu do zlecenia i blokuje zmianę na zamkniętym zleceniu', async () => {
+    prismaMock.$transaction.mockImplementation(async (cb: any) =>
+      cb({
+        $queryRaw: jest.fn(),
+        estimate: prismaMock.estimate,
+        repairOrder: prismaMock.repairOrder,
+        repairOrderHistory: prismaMock.repairOrderHistory,
+        auditLog: prismaMock.auditLog,
+      }),
+    );
+
+    prismaMock.estimate.findUnique.mockResolvedValueOnce({
+      id: 'est-1',
+      repairOrderId: 'ro-1',
+      status: EstimateStatus.DRAFT,
+      totalNet: 150,
+      totalGross: 184.5,
+      items: [
+        {
+          id: 'i1',
+          type: EstimateItemType.LABOR,
+          name: 'Robocizna',
+          totalNet: 100,
+          totalGross: 123,
+        },
+        {
+          id: 'i2',
+          type: EstimateItemType.PART,
+          name: 'Część',
+          totalNet: 50,
+          totalGross: 61.5,
+        },
+      ],
+      repairOrder: { id: 'ro-1', status: 'DIAGNOSING' },
+    });
+    prismaMock.repairOrder.findUnique.mockResolvedValueOnce({
+      id: 'ro-1',
+      status: 'DIAGNOSING',
+    });
+    prismaMock.estimate.update.mockResolvedValueOnce({
+      id: 'est-1',
+      status: EstimateStatus.ACCEPTED,
+    });
+    prismaMock.repairOrder.update.mockImplementationOnce(
+      async ({ data }: any) => ({
+        id: 'ro-1',
+        status: 'DIAGNOSING',
+        ...data,
+      }),
+    );
+
+    const applied = await service.convertToOrder('est-1', 'user-1');
+    expect(applied.order.finalCost).toBe(184.5);
+    expect(applied.order.estimatedCost).toBe(184.5);
+    expect(applied.order.laborCost).toBe(123);
+
+    prismaMock.estimate.findUnique.mockResolvedValueOnce({
+      id: 'est-2',
+      repairOrderId: 'ro-closed',
+      status: EstimateStatus.DRAFT,
+      totalGross: 999,
+      items: [],
+      repairOrder: { id: 'ro-closed', status: 'COMPLETED' },
+    });
+
+    await expect(service.convertToOrder('est-2', 'user-1')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 });

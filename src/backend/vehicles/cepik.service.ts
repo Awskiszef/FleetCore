@@ -90,7 +90,13 @@ export class CepikService {
   ): CepikVehicleSpecs {
     const str = (key: string): string | undefined => {
       const val = attrs[key];
-      if (val === null || val === undefined) return undefined;
+      if (
+        typeof val !== 'string' &&
+        typeof val !== 'number' &&
+        typeof val !== 'boolean'
+      ) {
+        return undefined;
+      }
       const trimmed = String(val).trim();
       return trimmed && trimmed !== '-' ? trimmed : undefined;
     };
@@ -189,9 +195,9 @@ export class CepikService {
       );
     }
 
-    const payload = (await response.json().catch(() => null)) as
-      | CepikJsonApiResponse
-      | null;
+    const payload = (await response
+      .json()
+      .catch(() => null)) as CepikJsonApiResponse | null;
 
     if (!payload || !Array.isArray(payload.data)) {
       return [];
@@ -220,7 +226,8 @@ export class CepikService {
       });
 
       const match = results.find(
-        (item) => item.engine || item.horsepower || item.fuelType || item.bodyType,
+        (item) =>
+          item.engine || item.horsepower || item.fuelType || item.bodyType,
       );
       return match || null;
     } catch {
