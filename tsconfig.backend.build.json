@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.backend.json",
+  "compilerOptions": {
+    "rootDir": "./src/backend",
+    "tsBuildInfoFile": "./dist/tsconfig.backend.build.tsbuildinfo"
+  },
+  "include": ["src/backend/**/*"],
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+}

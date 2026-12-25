@@ -1,0 +1,90 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+  UseInterceptors,
+  UploadedFiles,
+  Req,
+  Res,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import type { Response } from 'express';
+import { IntakesService } from './intakes.service';
+import { CreateIntakeDto } from './dto/create-intake.dto';
+import { JwtAuthGuard } from '../auth/jwt.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('intakes')
+export class IntakesController {
+  constructor(private readonly intakesService: IntakesService) {}
+
+  @Post()
+  @Roles('OWNER', 'ADMIN', 'RECEPTIONIST')
+  @UseInterceptors(
+    FilesInterceptor('photos', 12, {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        if (!['image/jpeg', 'image/png'].includes(file.mimetype)) {
+          return cb(
+            new BadRequestException(
+              'Dozwolone są wyłącznie zdjęcia w formacie JPG lub PNG.',
+            ),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  create(
+    @Body() createIntakeDto: CreateIntakeDto,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+    @Req() req: any,
+  ) {
+    return this.intakesService.create(
+      createIntakeDto,
+      req.user.sub,
+      files ?? [],
+    );
+  }
+
+  @Patch(':id')
+  forbidUpdate() {
+    throw new ForbiddenException(
+      'Protokół przyjęcia pojazdu po zapisaniu jest nieedytowalny.',
+    );
+  }
+
+  @Delete(':id')
+  forbidDelete() {
+    throw new ForbiddenException(
+      'Protokół przyjęcia pojazdu po zapisaniu nie może zostać usunięty.',
+    );
+  }
+
+  @Get('repair-order/:id')
+  findByRepairOrder(@Param('id') id: string) {
+    return this.intakesService.findByRepairOrder(id);
+  }
+
+  @Get(':id/pdf')
+  generatePdf(@Param('id') id: string, @Res() res: Response) {
+    return this.intakesService.generatePdf(id, res);
+  }
+
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.intakesService.findOne(id);
+  }
+}

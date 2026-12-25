@@ -18,7 +18,6 @@ System zarządzania warsztatem samochodowym i flotą. Aplikacja ułatwia zarząd
 - Ustawienia integracji
 - Audyt operacji
 - Wymuszona zmiana hasła dla nowo utworzonych kont
-- Opcjonalne logowanie AWS Cognito
 
 ## Stos technologiczny
 **Frontend**:
@@ -45,13 +44,40 @@ Projekt oparty jest na podziale klient-serwer.
 - **Integracje zewnętrzne** pozwalają obsługiwać płatności, faktury oraz dekodowanie VIN i usługi powiadomień.
 
 **Struktura katalogów:**
+```text
+FleetCore/
+├── src/
+│   ├── app/              # Trasy i strony Next.js App Router (+ /api/health)
+│   ├── components/       # Komponenty UI (Sidebar, Header, shadcn/ui)
+│   ├── contexts/         # Kontekst autoryzacji (AuthContext)
+│   ├── lib/              # Klient API, interceptor fetch, pobieranie plików
+│   ├── types/            # Współdzielone typy API i modeli
+│   └── backend/          # API REST w NestJS (moduły, kontrolery, serwisy, CLI)
+├── prisma/               # Schemat bazy (schema.prisma), migracje, seed i add-constraints.js
+├── public/               # Statyczne zasoby publiczne Next.js
+├── test/                 # Testy E2E backendu (Jest + Supertest)
+├── docs/                 # Dokumentacja wdrożeniowa i architektoniczna
+│   ├── ARCHITECTURE.md   # Opis modułów i architektury bezpieczeństwa
+│   └── SETUP.md          # Instrukcja uruchomienia w Dockerze i konfiguracji NPM/SSL
+├── scripts/              # Skrypty operacyjne (backup.sh, restore.sh, docker-entrypoint.sh)
+├── .github/workflows/    # Pipeline CI (lint, test i build)
+├── Dockerfile            # Wspólny obraz Dockera (UI + API na jednym porcie 3000)
+├── docker-compose.yml    # Konfiguracja kontenerów (PostgreSQL, app, Nginx Proxy Manager)
+├── package.json          # Wspólne zależności i skrypty (backend + frontend)
+├── tsconfig.json         # Konfiguracja TypeScript dla frontendu (Next.js)
+├── tsconfig.backend.json # Konfiguracja TypeScript dla backendu (NestJS)
+├── CHANGELOG.md          # Historia zmian
+├── CONTRIBUTING.md       # Zasady współpracy i konwencja commitów
+├── SECURITY.md           # Polityka bezpieczeństwa
+└── README.md             # Główna dokumentacja projektu
 ```
-frontend/                 # Kod źródłowy klienta (Next.js)
-backend/                  # Kod źródłowy serwera (NestJS)
-backend/prisma/           # Definicje schematów bazy danych (schema.prisma)
-backend/src/              # Kontrolery i serwisy
-README.md                 # Dokumentacja projektu
-```
+
+## Dokumentacja
+- [Instrukcja wdrożenia Docker / VPS (docs/SETUP.md)](docs/SETUP.md)
+- [Architektura systemu (docs/ARCHITECTURE.md)](docs/ARCHITECTURE.md)
+- [Historia zmian (CHANGELOG.md)](CHANGELOG.md)
+- [Zasady kontrybucji (CONTRIBUTING.md)](CONTRIBUTING.md)
+- [Polityka bezpieczeństwa (SECURITY.md)](SECURITY.md)
 
 ## Wymagania
 - **Node.js** (v20 lub v24 dla zaplecza deweloperskiego)
@@ -66,16 +92,14 @@ README.md                 # Dokumentacja projektu
 git clone https://github.com/Awskiszef/FleetCore.git
 cd FleetCore
 
-# 2. Zainstaluj pakiety
-cd backend && npm install
-cd ../frontend && npm install
+# 2. Zainstaluj pakiety (wspólne dla backendu i frontendu)
+npm install
 ```
 
-3. Skonfiguruj bazę **PostgreSQL** i stwórz plik `backend/.env` wg szablonu w `.env.example`.
+3. Skonfiguruj bazę **PostgreSQL** i utwórz plik `.env` w głównym katalogu wg szablonu w `.env.example`.
 
 ```bash
 # 4. Wygeneruj klienta Prisma
-cd backend
 npx prisma generate
 
 # 5. Synchronizacja schematu z bazą 
@@ -85,60 +109,53 @@ npx prisma db push
 # 6. Utworzenie pierwszego administratora
 npm run bootstrap:admin
 
-# 7. Uruchomienie aplikacji
-# W jednym oknie terminala:
-cd backend && npm run start:dev
-
-# W drugim oknie terminala:
-cd frontend && npm run dev
+# 7. Uruchomienie aplikacji (UI na / oraz API na /api pod jednym portem 3000)
+npm run dev
 ```
 
 ## Konfiguracja środowiska
-Zmienne środowiskowe należy zdefiniować w pliku `backend/.env` (lub ewentualnie na froncie w `frontend/.env.local`). Poniżej kluczowe przykłady:
+Zmienne środowiskowe należy zdefiniować w pliku `.env` w głównym katalogu projektu (ewentualnie nadpisując zmienne frontendu w `.env.local`). Poniżej kluczowe przykłady:
 
 | Zmienna | Wymagana | Przeznaczenie | Przykładowa Wartość (Placeholder) |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Tak | Połączenie z bazą PostgreSQL | `postgresql://user:pass@localhost:5432/fleetcore` |
 | `JWT_SECRET` | Tak | Szyfrowanie tokenów JWT | `losowy-dlugi-ciag-znakow-jwt` |
 | `SETTINGS_ENCRYPTION_KEY` | Tak | Bezpieczne ustawienia systemowe | `32-bajtowy-wygenerowany-klucz-base64` |
-| `PORT` | Nie | Port uruchomienia serwera | `3001` |
-| `FRONTEND_URL` | Nie | URL aplikacji frontendowej | `http://localhost:3000` |
+| `PORT` | Nie | Port uruchomienia serwera (UI + API) | `3000` |
+| `FRONTEND_URL` | Nie | URL aplikacji | `http://localhost:3000` |
 | `CORS_ORIGINS` | Nie | Zezwolenie domenowe na zapytania API | `http://localhost:3000` |
+| `NEXT_PUBLIC_API_URL` | Nie | Prefiks / URL API (domyślnie `/api`) | `/api` |
 | `INFAKT_API_KEY` | Nie | Integracja z systemem faktur inFakt | `klucz-z-ustawien-konta-infakt` |
-| `VIN_API_KEY` | Nie | Klucz dla bramki dekodowania VIN | `klucz-z-bramki-vin` |
-| `VIN_API_SECRET` | Nie | Sekret dla bramki dekodowania VIN | `sekret-bramki-vin` |
+| `VIN_API_KEY` | Nie | Klucz API Vincario 3.2 (Bearer Token / API Key) | `klucz-vincario-3.2` |
+| `VIN_API_SECRET` | Nie | Opcjonalny sekret Vincario (tylko dla trybu SHA-1 control sum) | `sekret-vincario` |
 | `RESEND_API_KEY` | Nie | Klucz dostępu dla mailingów Resend | `klucz-resend` |
 | `TWILIO_ACCOUNT_SID` | Nie | Identyfikator konta Twilio (SMS) | `klucz-twilio-sid` |
 | `TWILIO_AUTH_TOKEN` | Nie | Token uwierzytelnienia Twilio | `token-twilio` |
 | `TWILIO_PHONE_NUMBER` | Nie | Telefon nadawcy dla usług SMS Twilio | `+48123456789` |
 
 ## Pierwsze logowanie
-Podczas inicjalizacji wywołaj skrypt z poziomu katalogu backend:
+Podczas inicjalizacji wywołaj skrypt z poziomu głównego katalogu projektu:
 ```bash
 npm run bootstrap:admin
 ```
 Skrypt tworzy domyślnego użytkownika z rolą `OWNER` oraz ustaloną w bazie flagą `mustChangePassword=true`.
 Dzięki temu, podczas pierwszego logowania użytkownik zostanie natychmiast zmuszony do podania swojego własnego, stałego hasła, zanim system przepuści go do jakichkolwiek widoków w aplikacji. 
 
-## Dostępne skrypty
+## Dostępne skrypty (`package.json`)
 
-**Backend (`package.json`)**
 | Skrypt | Działanie |
 | --- | --- |
-| `npm run start:dev` | Uruchamia serwer z odświeżaniem w tle |
-| `npm run build` | Kompiluje projekt produkcyjny (NestJS) |
-| `npm run test` | Uruchamia testy jednostkowe w (Jest) |
-| `npm run test:e2e` | Uruchamia testy automatyczne ścieżki e2e |
-| `npm run lint` | Uruchamia narzędzie diagnostyczne (Eslint) |
+| `npm run dev` | Uruchamia cały projekt (Next.js + NestJS `/api`) na porcie `3000` |
+| `npm run build:backend` | Kompiluje backend produkcyjny (NestJS → `dist/`) |
+| `npm run build:frontend` | Buduje produkcyjny frontend (Next.js → `.next/`) |
+| `npm run build` | Buduje jednocześnie backend i frontend |
+| `npm run start` | Uruchamia skompilowaną aplikację produkcyjną (UI + API na porcie `3000`) |
+| `npm run test` | Uruchamia testy jednostkowe backendu (Jest) |
+| `npm run test:e2e` | Uruchamia testy automatyczne E2E backendu |
+| `npm run lint:backend` | Analiza ESLint dla backendu (`src/backend`, `test`) |
+| `npm run lint:frontend` | Analiza ESLint dla frontendu (Next.js) |
+| `npm run lint` | Uruchamia ESLint dla backendu i frontendu |
 | `npm run bootstrap:admin` | Tworzy główne konto właściciela projektu |
-
-**Frontend (`package.json`)**
-| Skrypt | Działanie |
-| --- | --- |
-| `npm run dev` | Uruchamia środowisko deweloperskie Next.js |
-| `npm run build` | Buduje produkcyjne pliki aplikacji |
-| `npm run start` | Serwuje zoptymalizowane strony |
-| `npm run lint` | Analiza poprawności składni i ostrzeżeń React |
 
 ## Testy
 - **Testy jednostkowe backendu**: Modułowe testy (serwisy, kontrolery) realizowane z frameworkiem Jest w obrębie plików `.spec.ts` (np. pokrycie przepływów zmiany haseł dla modułu `auth`). (Obecne wydanie stabilne notuje zaliczenie na poziomie 24/24).
@@ -147,7 +164,7 @@ Dzięki temu, podczas pierwszego logowania użytkownik zostanie natychmiast zmus
 - **Testy autoryzacji**: Kod pokrywa i gwarantuje poprawną wymianę wygasających sesji oraz zachowanie stabilności podczas zmiany haseł na koncie.
 
 ## Bezpieczeństwo
-- Wszystkie zmienne dostępowe, klucze i hasła konfiguracyjne instalacji (tzw. sekrety) muszą znajdować się wyłącznie w pliku powiązanym dla zmiennych, np. `backend/.env`.
+- Wszystkie zmienne dostępowe, klucze i hasła konfiguracyjne instalacji (tzw. sekrety) muszą znajdować się wyłącznie w pliku `.env`.
 - Żaden z plików z rozszerzeniem `.env` nie może zostać opublikowany z kodem. System `.gitignore` dba o ich omijanie.
 - Hasła logowania do bazy szyfrowane są biblioteką bcrypt i `passwordHash` nigdy nie wycieka oraz nie jest zawarty w odpowiedzi API.
 - Wymagany `SETTINGS_ENCRYPTION_KEY` musi stanowić wygenerowany losowo zbiór uchodzący 32 bitowym wektorom IV by skutecznie kodować logikę serwisu wewnętrznego. 

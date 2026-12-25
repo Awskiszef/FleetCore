@@ -3,10 +3,11 @@ node_modules/
 npm-debug.log
 yarn-error.log
 
-# Build files
+# Build & test outputs
 dist/
 build/
 .next/
+coverage/
 
 # Environment variables
 .env
@@ -21,21 +22,18 @@ build/
 .DS_Store
 *.swp
 *.swo
+*.bak
 .agent/
 
 # Project Docs
 AI/
 FIX/
 
-# Backend specific
-backend/uploads/
-backend/dist/
-backend/node_modules/
+# Runtime storage & backups
+uploads/
+backups/
 baza_atlashc.sql
 
 # Logs
 logs/
 *.log
-
-# Prisma
-# Nie ignorujemy folderu prisma/, ale można ignorować wygenerowanego klienta jeśli używamy custom paths (domyślnie jest w node_modules)

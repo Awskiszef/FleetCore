@@ -1,0 +1,77 @@
+import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import * as http from 'http';
+import next from 'next';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const port = Number(process.env.PORT ?? 3000);
+  const dev = process.env.NODE_ENV !== 'production';
+
+  const nextApp = next({ dev, hostname: '0.0.0.0', port });
+  await nextApp.prepare();
+  const nextHandler = nextApp.getRequestHandler();
+
+  const app = await NestFactory.create(AppModule);
+  app.setGlobalPrefix('api');
+
+  let corsOrigins: string | string[] = `http://localhost:${port}`;
+  if (process.env.CORS_ORIGINS) {
+    corsOrigins = process.env.CORS_ORIGINS.split(',').map((o) => o.trim());
+  } else if (process.env.FRONTEND_URL) {
+    corsOrigins = process.env.FRONTEND_URL;
+  }
+
+  app.enableCors({
+    origin: corsOrigins,
+    credentials: true,
+  });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+
+  await app.init();
+
+  const expressApp = app
+    .getHttpAdapter()
+    .getInstance() as (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+  ) => void;
+
+  const server = http.createServer((req, res) => {
+    const urlPath = (req.url || '/').split('?')[0];
+    if (urlPath === '/api' || urlPath.startsWith('/api/')) {
+      expressApp(req, res);
+    } else {
+      void nextHandler(req, res);
+    }
+  });
+
+  if (dev) {
+    const upgradeHandler = nextApp.getUpgradeHandler();
+    server.on('upgrade', (req, socket, head) => {
+      void upgradeHandler(req, socket, head);
+    });
+  }
+
+  const shutdown = async () => {
+    server.close();
+    await app.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+
+  server.listen(port, '0.0.0.0', () => {
+    console.log(
+      `FleetCore running on http://0.0.0.0:${port} (UI: /, API: /api)`,
+    );
+  });
+}
+void bootstrap();
