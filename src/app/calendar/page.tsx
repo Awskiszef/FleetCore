@@ -379,7 +379,7 @@ export default function CalendarPage() {
       </div>
 
       {viewMode === "week" && (
-        <div className="flex items-center justify-between bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 sm:px-4 py-2.5">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -668,7 +668,7 @@ export default function CalendarPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Początek *</Label>
                 <Input
@@ -695,7 +695,7 @@ export default function CalendarPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Klient</Label>
                 <select
@@ -737,7 +737,7 @@ export default function CalendarPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="grid gap-2">
                 <Label>Mechanik</Label>
                 <select

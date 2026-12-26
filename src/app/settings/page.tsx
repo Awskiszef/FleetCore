@@ -160,7 +160,7 @@ export default function SettingsPage() {
 
   if (!isAdminOrOwner) {
     return (
-      <div className="flex-1 overflow-auto p-8 relative z-10 flex items-center justify-center">
+      <div className="p-4 relative z-10 flex items-center justify-center">
         <GlassCard className="flex flex-col items-center justify-center p-12 text-center max-w-md border-red-500/20">
           <AlertTriangle className="w-16 h-16 text-red-400 mb-4" />
           <h3 className="text-xl font-bold text-zinc-100">Brak Uprawnień</h3>
@@ -171,15 +171,15 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8 p-6 md:p-10 max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+    <div className="flex flex-col gap-6 sm:gap-8 p-1 sm:p-2 md:p-4 max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
       
       {/* Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-600">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-blue-600">
             Ustawienia Systemu
           </h1>
-          <p className="text-zinc-400 mt-2 text-lg">Zarządzaj profilem firmy, integracjami i preferencjami aplikacji.</p>
+          <p className="text-zinc-400 mt-2 text-base sm:text-lg">Zarządzaj profilem firmy, integracjami i preferencjami aplikacji.</p>
         </div>
         <Button 
           onClick={handleSave} 
@@ -190,10 +190,10 @@ export default function SettingsPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 mt-4">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 sm:gap-8 mt-2 sm:mt-4">
         
         {/* Sidebar Navigation */}
-        <div className="lg:col-span-1 flex flex-col gap-2">
+        <div className="lg:col-span-1 grid grid-cols-2 lg:flex lg:flex-col gap-2">
           <button 
             onClick={() => setActiveTab("company")}
             className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
@@ -353,8 +353,8 @@ export default function SettingsPage() {
               <div className="flex flex-col gap-6 mt-2">
                 {/* inFakt */}
                 <div className="p-5 rounded-xl bg-zinc-900/50 border border-zinc-800 flex flex-col gap-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="bg-blue-500/20 p-2 rounded-lg text-blue-400"><CreditCard className="w-5 h-5" /></div>
                       <div>
                         <h3 className="font-bold text-zinc-200">System Księgowy inFakt</h3>
@@ -434,8 +434,8 @@ export default function SettingsPage() {
 
                 {/* Vincario */}
                 <div className="p-5 rounded-xl bg-zinc-900/50 border border-zinc-800 flex flex-col gap-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="bg-cyan-500/20 p-2 rounded-lg text-cyan-400"><Database className="w-5 h-5" /></div>
                       <div>
                         <h3 className="font-bold text-zinc-200">Dekoder VIN (Vincario API 3.2)</h3>
@@ -477,8 +477,8 @@ export default function SettingsPage() {
 
                 {/* GUS BIR1 */}
                 <div className="p-5 rounded-xl bg-zinc-900/50 border border-zinc-800 flex flex-col gap-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="bg-emerald-500/20 p-2 rounded-lg text-emerald-400"><Building className="w-5 h-5" /></div>
                       <div>
                         <h3 className="font-bold text-zinc-200">Baza Firm GUS (BIR1 REGON)</h3>
@@ -509,8 +509,8 @@ export default function SettingsPage() {
 
                 {/* Twilio */}
                 <div className="p-5 rounded-xl bg-zinc-900/50 border border-zinc-800 flex flex-col gap-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="bg-amber-500/20 p-2 rounded-lg text-amber-400"><Smartphone className="w-5 h-5" /></div>
                       <div>
                         <h3 className="font-bold text-zinc-200">Bramka SMS (Twilio)</h3>
@@ -562,8 +562,8 @@ export default function SettingsPage() {
 
                 {/* Resend */}
                 <div className="p-5 rounded-xl bg-zinc-900/50 border border-zinc-800 flex flex-col gap-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="bg-red-500/20 p-2 rounded-lg text-red-400"><Smartphone className="w-5 h-5" /></div>
                       <div>
                         <h3 className="font-bold text-zinc-200">Wysyłka Email (Resend)</h3>
@@ -612,32 +612,32 @@ export default function SettingsPage() {
               </div>
               
               <div className="flex flex-col gap-4 mt-2">
-                <div className="flex items-center justify-between p-4 rounded-xl border border-zinc-800 bg-zinc-900/30">
+                <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-zinc-800 bg-zinc-900/30">
                   <div>
                     <h4 className="font-medium text-zinc-200">Automatyczne SMSy o zmianie statusu</h4>
                     <p className="text-sm text-zinc-500">Wysyłaj SMS, gdy zlecenie zmieni status na &quot;Zakończone&quot;.</p>
                   </div>
-                  <div className="relative inline-flex h-6 w-11 items-center rounded-full bg-cyan-500">
+                  <div className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-cyan-500">
                     <span className="translate-x-6 inline-block h-4 w-4 rounded-full bg-white transition" />
                   </div>
                 </div>
                 
-                <div className="flex items-center justify-between p-4 rounded-xl border border-zinc-800 bg-zinc-900/30">
+                <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-zinc-800 bg-zinc-900/30">
                   <div>
                     <h4 className="font-medium text-zinc-200">Kopia faktur na e-mail klienta</h4>
                     <p className="text-sm text-zinc-500">System wyśle kopię PDF faktury na e-mail klienta.</p>
                   </div>
-                  <div className="relative inline-flex h-6 w-11 items-center rounded-full bg-cyan-500">
+                  <div className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-cyan-500">
                     <span className="translate-x-6 inline-block h-4 w-4 rounded-full bg-white transition" />
                   </div>
                 </div>
                 
-                <div className="flex items-center justify-between p-4 rounded-xl border border-zinc-800 bg-zinc-900/30 opacity-50">
+                <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-zinc-800 bg-zinc-900/30 opacity-50">
                   <div>
                     <h4 className="font-medium text-zinc-200">Powiadomienia o przeglądach</h4>
                     <p className="text-sm text-zinc-500">Przypomnienia o zbliżających się przeglądach (wkrótce).</p>
                   </div>
-                  <div className="relative inline-flex h-6 w-11 items-center rounded-full bg-zinc-700">
+                  <div className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-zinc-700">
                     <span className="translate-x-1 inline-block h-4 w-4 rounded-full bg-zinc-400 transition" />
                   </div>
                 </div>
@@ -663,7 +663,7 @@ export default function SettingsPage() {
                   <Label className="text-zinc-300">Stare hasło</Label>
                   <Input type="password" placeholder="••••••••" className="bg-zinc-900 border-zinc-800" />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label className="text-zinc-300">Nowe hasło</Label>
                     <Input type="password" placeholder="••••••••" className="bg-zinc-900 border-zinc-800" />
@@ -679,7 +679,7 @@ export default function SettingsPage() {
 
                 <div className="border-t border-zinc-800 pt-6 mt-2">
                   <h3 className="font-bold text-zinc-200 mb-4">Kopie Zapasowe (Baza Danych)</h3>
-                  <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
+                  <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <Cloud className="w-8 h-8 text-cyan-500" />
                       <div>

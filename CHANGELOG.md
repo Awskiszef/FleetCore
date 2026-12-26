@@ -25,6 +25,7 @@ a projekt stosuje [Semantic Versioning](https://semver.org/lang/pl/).
 - **Wyciek `passwordHash` w relacjach zagnieżdżonych i miękkie usuwanie:** ograniczono pola `assignedMechanic` i `history.user` do `USER_PUBLIC_SELECT`, wymuszono filtrowanie `deletedAt: null` dla zagnieżdżonych relacji w `PrismaService`/serwisach oraz zablokowano usuwanie klientów/pojazdów z aktywnymi powiązaniami.
 - **Konwersja wizyt i czyszczenie pól w terminarzu:** zabezpieczono konwersję wizyt w transakcji i weryfikacją relacji klient–pojazd, a formularz `/calendar` wysyła `null` przy czyszczeniu opcjonalnych pól.
 - **Jakość kodu i testy E2E:** rozwiązano problem ładowania ESM `fontkit`/`pdfmake` w testach E2E Jest, wyeliminowano wszystkie błędy `tsc` i ESLint na backendzie oraz frontendzie.
+- **Kadrowanie i układ mobilny na telefonach:** dodano konfigurację `Viewport` (`device-width`, `viewport-fit=cover`), zmieniono wysokość głównego układu w `AppShell` na `h-dvh` z blokadą poziomego przepełnienia (`overflow-x-hidden` / `overflow-x: clip`), dodano `max-h-[90dvh] overflow-y-auto overflow-x-hidden` w `DialogContent`, przewijane pełnoekranowe widoki `/login` i `/change-password`, wyeliminowano podwójne paddingi stron oraz dostosowano siatki formularzy (`datetime-local`, VIN, adresy, zakładki ustawień, lightbox zdjęć i przyciski nagłówków) do ekranów smartfonów.
 
 ## [2.0.0] - 2026-12-25
 

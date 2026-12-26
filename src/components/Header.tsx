@@ -112,8 +112,8 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   return (
     <>
-      <header className="h-16 border-b border-border flex items-center justify-between gap-4 px-4 md:px-8 bg-background/50 backdrop-blur-md shrink-0">
-        <div className="flex items-center gap-3">
+      <header className="h-16 border-b border-border flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-4 md:px-8 bg-background/50 backdrop-blur-md shrink-0 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {onMenuClick && (
             <Button
               variant="ghost"

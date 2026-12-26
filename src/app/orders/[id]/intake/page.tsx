@@ -369,7 +369,7 @@ export default function IntakeProtocolPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl font-extrabold text-blue-400">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-blue-400">
               Protokół Przyjęcia Pojazdu
             </h1>
             {isLocked && (
@@ -664,17 +664,17 @@ export default function IntakeProtocolPage() {
       {lightbox && (
         <div
           onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-5xl w-full max-h-[90vh] flex flex-col items-center gap-3"
+            className="relative max-w-5xl w-full max-h-[92dvh] flex flex-col items-center gap-3"
           >
-            <div className="w-full flex items-center justify-between text-zinc-200 px-1">
-              <span className="text-sm font-medium truncate max-w-[75%]">
+            <div className="w-full flex flex-wrap items-center justify-between gap-2 text-zinc-200 px-1">
+              <span className="text-sm font-medium truncate min-w-0 flex-1">
                 {lightbox.name}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <a
                   href={lightbox.url}
                   download={lightbox.name}
@@ -694,7 +694,7 @@ export default function IntakeProtocolPage() {
             <img
               src={lightbox.url}
               alt={lightbox.name}
-              className="max-h-[82vh] max-w-full rounded-xl object-contain border border-zinc-800 shadow-2xl"
+              className="max-h-[75dvh] sm:max-h-[82dvh] max-w-full rounded-xl object-contain border border-zinc-800 shadow-2xl"
             />
           </div>
         </div>

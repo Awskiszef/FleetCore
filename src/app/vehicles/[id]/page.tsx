@@ -254,7 +254,7 @@ export default function VehicleProfilePage() {
   }
 
   return (
-    <div className="flex flex-col gap-8 p-6 md:p-10 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+    <div className="flex flex-col gap-6 sm:gap-8 p-1 sm:p-2 md:p-4 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
       
       {/* Navigation */}
       <div>
@@ -266,17 +266,17 @@ export default function VehicleProfilePage() {
 
       {/* Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-5">
-          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-purple-900 to-indigo-900 border-2 border-purple-500/50 flex items-center justify-center text-purple-400 shadow-lg shadow-purple-500/20">
-            <Car className="h-8 w-8" />
+        <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+          <div className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-2xl bg-gradient-to-br from-purple-900 to-indigo-900 border-2 border-purple-500/50 flex items-center justify-center text-purple-400 shadow-lg shadow-purple-500/20">
+            <Car className="h-7 w-7 sm:h-8 sm:w-8" />
           </div>
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-600">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-600 break-words">
               {vehicle.make} {vehicle.model}
             </h1>
-            <div className="flex items-center gap-3 mt-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2 text-sm">
               <span className="font-mono bg-zinc-900 px-2 py-0.5 rounded border border-zinc-700 text-zinc-200 shadow-inner font-bold tracking-wider">{vehicle.licensePlate || "Brak"}</span>
-              <span className="text-zinc-500 font-mono">VIN: {vehicle.vin || "Brak"}</span>
+              <span className="text-zinc-500 font-mono break-all">VIN: {vehicle.vin || "Brak"}</span>
             </div>
           </div>
         </div>
@@ -316,8 +316,8 @@ export default function VehicleProfilePage() {
             <DialogHeader>
               <DialogTitle className="text-xl text-purple-400">Edytuj dane pojazdu</DialogTitle>
             </DialogHeader>
-            <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
-              <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="make" className="text-zinc-300">Marka</Label>
                   <Input id="make" value={editForm.make} onChange={e => setEditForm({...editForm, make: e.target.value})} className="bg-zinc-900 border-zinc-800" />
@@ -327,7 +327,7 @@ export default function VehicleProfilePage() {
                   <Input id="model" value={editForm.model} onChange={e => setEditForm({...editForm, model: e.target.value})} className="bg-zinc-900 border-zinc-800" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="productionYear" className="text-zinc-300">Rocznik</Label>
                   <Input id="productionYear" type="number" value={editForm.productionYear} onChange={e => setEditForm({...editForm, productionYear: e.target.value})} className="bg-zinc-900 border-zinc-800" />
@@ -345,7 +345,7 @@ export default function VehicleProfilePage() {
                 <Label htmlFor="vin" className="text-zinc-300">Numer VIN</Label>
                 <Input id="vin" value={editForm.vin} onChange={e => setEditForm({...editForm, vin: e.target.value})} className="bg-zinc-900 border-zinc-800" />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="engine" className="text-zinc-300">Silnik</Label>
                   <Input id="engine" value={editForm.engine} onChange={e => setEditForm({...editForm, engine: e.target.value})} className="bg-zinc-900 border-zinc-800" />
@@ -418,7 +418,7 @@ export default function VehicleProfilePage() {
             <PenTool className="w-5 h-5 text-purple-500" /> Specyfikacja
           </h2>
           
-          <div className="grid grid-cols-2 gap-4 mt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
             <div className="flex flex-col">
               <span className="text-xs text-zinc-500">Rocznik</span>
               <span className="font-medium text-zinc-200">{vehicle.productionYear || "Brak"}</span>

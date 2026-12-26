@@ -298,12 +298,12 @@ export default function VehiclesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-8 p-2 md:p-4 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+    <div className="flex flex-col gap-6 sm:gap-8 p-1 sm:p-2 md:p-4 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
       
       {/* Header Section */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-600">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-600">
             Pojazdy
           </h1>
           <p className="text-zinc-400 mt-2 text-lg">Zarządzaj pojazdami klientów w Twoim warsztacie.</p>
@@ -390,7 +390,7 @@ export default function VehiclesPage() {
               {cepikResults.map((spec) => (
                 <div
                   key={spec.id}
-                  className="p-3 rounded-lg bg-zinc-900/70 border border-zinc-800 flex items-center justify-between gap-3 text-xs"
+                  className="p-3 rounded-lg bg-zinc-900/70 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                 >
                   <div>
                     <div className="font-semibold text-zinc-100 text-sm">
@@ -426,7 +426,7 @@ export default function VehiclesPage() {
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="make" className="text-zinc-300">Marka</Label>
                   <Input id="make" value={formData.make} onChange={e => setFormData({...formData, make: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-purple-500" />
@@ -442,7 +442,7 @@ export default function VehiclesPage() {
                   <select 
                     value={formData.registrationCountry}
                     onChange={e => setFormData({...formData, registrationCountry: e.target.value})}
-                    className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-md px-2 focus-visible:ring-purple-500 w-[80px]"
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-md px-2 focus-visible:ring-purple-500 w-[76px] shrink-0"
                   >
                     <option value="PL">PL</option>
                     <option value="DE">DE</option>
@@ -455,14 +455,14 @@ export default function VehiclesPage() {
                     <option value="ES">ES</option>
                     <option value="OTHER">Inny</option>
                   </select>
-                  <Input id="licensePlate" value={formData.licensePlate} onChange={e => setFormData({...formData, licensePlate: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-purple-500 uppercase flex-1" />
+                  <Input id="licensePlate" value={formData.licensePlate} onChange={e => setFormData({...formData, licensePlate: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-purple-500 uppercase flex-1 min-w-0" />
                 </div>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="vin" className="text-zinc-300">Numer VIN (opcjonalnie)</Label>
                 <div className="flex gap-2">
-                  <Input id="vin" value={formData.vin} onChange={e => setFormData({...formData, vin: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-purple-500 uppercase" maxLength={17} />
-                  <Button type="button" onClick={handleDecodeVIN} disabled={isDecodingVIN} className="bg-zinc-800 hover:bg-zinc-700 text-purple-400 border border-purple-500/30 whitespace-nowrap">
+                  <Input id="vin" value={formData.vin} onChange={e => setFormData({...formData, vin: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-purple-500 uppercase flex-1 min-w-0" maxLength={17} />
+                  <Button type="button" onClick={handleDecodeVIN} disabled={isDecodingVIN} className="bg-zinc-800 hover:bg-zinc-700 text-purple-400 border border-purple-500/30 whitespace-nowrap shrink-0">
                     {isDecodingVIN ? <RefreshCw className="h-4 w-4 animate-spin" /> : "Dekoduj VIN"}
                   </Button>
                 </div>

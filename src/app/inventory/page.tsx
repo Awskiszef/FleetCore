@@ -431,7 +431,7 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-zinc-800">
+      <div className="flex gap-2 border-b border-zinc-800 overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab("stock")}
           className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
@@ -733,7 +733,7 @@ export default function InventoryPage() {
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label>Numer OEM</Label>
                 <Input
@@ -755,7 +755,7 @@ export default function InventoryPage() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="grid gap-1.5">
                 <Label>Dostawca</Label>
                 <select
@@ -787,7 +787,7 @@ export default function InventoryPage() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="grid gap-1.5">
                 <Label>Ilość</Label>
                 <Input

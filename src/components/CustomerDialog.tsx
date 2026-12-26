@@ -172,7 +172,7 @@ export function CustomerDialog({
                 <div className="flex items-center gap-2">
                   <Input
                     id="nip"
-                    className={inputStyle}
+                    className={`${inputStyle} min-w-0 flex-1`}
                     value={form.nip}
                     onChange={(e) => change("nip", e.target.value)}
                   />
@@ -228,7 +228,7 @@ export function CustomerDialog({
               )}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {contactFields.map(([field, label, type, autoComplete]) => (
               <div className="grid min-w-0 gap-1.5" key={field}>
                 <Label htmlFor={field} className="text-zinc-300">

@@ -26,8 +26,8 @@ const inputs = [
   ["street", "Ulica", "np. Wiosenna", "col-span-6 sm:col-span-4"],
   ["buildingNumber", "Nr domu", "12A", "col-span-3 sm:col-span-1"],
   ["apartmentNumber", "Nr lokalu", "4", "col-span-3 sm:col-span-1"],
-  ["postalCode", "Kod pocztowy", "00-000", "col-span-2"],
-  ["city", "Miejscowość", "np. Warszawa", "col-span-4"],
+  ["postalCode", "Kod pocztowy", "00-000", "col-span-6 sm:col-span-2"],
+  ["city", "Miejscowość", "np. Warszawa", "col-span-6 sm:col-span-4"],
 ] as const;
 
 export function AddressInputs({

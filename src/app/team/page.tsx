@@ -171,13 +171,13 @@ export default function TeamPage() {
 
   return (
     <div className="space-y-6 relative z-10">
-      <div className="flex justify-between items-end">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-zinc-100">Mój Zespół</h1>
           <p className="text-zinc-400 mt-1">Zarządzaj dostępami pracowników do systemu</p>
         </div>
         <Button 
-          className="bg-cyan-500 hover:bg-cyan-600 text-black font-semibold"
+          className="bg-cyan-500 hover:bg-cyan-600 text-black font-semibold w-fit"
           onClick={() => setIsDialogOpen(true)}
         >
           <Plus className="w-4 h-4 mr-2" />
@@ -193,7 +193,7 @@ export default function TeamPage() {
                 variant="ghost" 
                 size="icon" 
                 onClick={() => handleDelete(member.id)}
-                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                className="absolute top-2 right-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-red-400 hover:bg-red-500/10 hover:text-red-300"
               >
                 <Trash2 className="w-4 h-4" />
               </Button>
@@ -208,9 +208,9 @@ export default function TeamPage() {
               </div>
             </div>
             <div className="space-y-1 pt-4 border-t border-zinc-800">
-              <p className="text-sm text-zinc-400 flex justify-between">
-                <span>E-mail:</span>
-                <span className="text-zinc-300">{member.email}</span>
+              <p className="text-sm text-zinc-400 flex justify-between gap-2">
+                <span className="shrink-0">E-mail:</span>
+                <span className="text-zinc-300 truncate">{member.email}</span>
               </p>
               <p className="text-sm text-zinc-400 flex justify-between">
                 <span>Utworzono:</span>

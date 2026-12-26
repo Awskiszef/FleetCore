@@ -62,9 +62,10 @@ services:
     container_name: nginx_proxy
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "0.0.0.0:80:80"
       - "127.0.0.1:81:81"
-      - "443:443"
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:8443:443"
     volumes:
       - ./nginx/data:/data
       - ./nginx/letsencrypt:/etc/letsencrypt

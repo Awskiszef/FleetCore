@@ -536,14 +536,14 @@ export default function EstimatesPage() {
       </div>
 
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100 sm:max-w-3xl max-w-3xl p-6">
+        <DialogContent className="bg-zinc-950 border-zinc-800 text-zinc-100 sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-amber-400">
               Utwórz nowy kosztorys
             </DialogTitle>
           </DialogHeader>
 
-          <div className="flex flex-col gap-4 py-1 max-h-[70vh] overflow-y-auto pr-1">
+          <div className="flex flex-col gap-4 py-1 max-h-[62dvh] overflow-y-auto pr-1">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-4 grid gap-1.5">
                 <Label className="text-xs text-zinc-300">
@@ -625,7 +625,7 @@ export default function EstimatesPage() {
                               onChange={(e) =>
                                 handlePickPart(index, e.target.value)
                               }
-                              className="h-7 rounded-md border border-zinc-800 bg-zinc-950 px-2 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-amber-500 max-w-[230px]"
+                              className="h-7 w-full sm:w-auto sm:max-w-[230px] rounded-md border border-zinc-800 bg-zinc-950 px-2 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-amber-500"
                             >
                               <option value="">
                                 Wstaw część z magazynu...

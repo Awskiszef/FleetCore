@@ -228,23 +228,25 @@ export default function FleetVehicleProfilePage() {
   }
 
   return (
-    <div className="flex-1 overflow-auto p-8 relative z-10">
-      <div className="max-w-4xl mx-auto space-y-8">
+    <div className="p-1 sm:p-2 md:p-4 relative z-10">
+      <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
         
         {/* Header */}
-        <div className="flex items-center gap-4">
-          <Link href="/fleet">
-            <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white hover:bg-zinc-800">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
-          <div className="flex-1">
-            <h1 className="text-3xl font-bold tracking-tight text-zinc-100 flex items-center gap-3">
-              {vehicle.name}
-            </h1>
-            <p className="text-zinc-400 mt-1">{vehicle.make} {vehicle.model} • {vehicle.licensePlate || "Brak Rej"}</p>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <Link href="/fleet" className="shrink-0">
+              <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white hover:bg-zinc-800">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100 truncate">
+                {vehicle.name}
+              </h1>
+              <p className="text-zinc-400 mt-1 text-sm sm:text-base">{vehicle.make} {vehicle.model} • {vehicle.licensePlate || "Brak Rej"}</p>
+            </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {isAdminOrOwner && (
               <Button 
                 variant="outline"
@@ -414,7 +416,7 @@ export default function FleetVehicleProfilePage() {
               />
             </div>
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label className="text-zinc-400">Data</Label>
                 <Input 
@@ -473,7 +475,7 @@ export default function FleetVehicleProfilePage() {
             </div>
             
             {logForm.type === 'INSURANCE' && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label className="text-zinc-400">Ubezpieczyciel (np. PZU)</Label>
                   <Input 
@@ -530,7 +532,7 @@ export default function FleetVehicleProfilePage() {
                 </div>
               </DialogHeader>
               <div className="space-y-6 py-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
                     <span className="text-zinc-500 text-xs uppercase font-semibold flex items-center gap-1">
                       <Calendar className="w-3 h-3" /> Data
@@ -598,7 +600,7 @@ export default function FleetVehicleProfilePage() {
                   </div>
                 )}
               </div>
-              <DialogFooter className="flex justify-between items-center w-full">
+              <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center w-full">
                 <Button variant="ghost" onClick={() => handleDeleteLog(selectedLog.id)} className="text-red-400 hover:text-red-300 hover:bg-red-500/10">
                   <Trash2 className="w-4 h-4 mr-2" />
                   Usuń wpis

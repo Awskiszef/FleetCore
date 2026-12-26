@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Geist } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,12 @@ import { AppShell } from "@/components/AppShell";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const inter = Inter({ subsets: ["latin"] });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "FleetCore",
@@ -30,7 +36,7 @@ export default function RootLayout({
   return (
     <html lang="pl" className={cn("dark", "font-sans", geist.variable)}>
       <body
-        className={`${inter.className} bg-background text-foreground min-h-screen flex`}
+        className={`${inter.className} bg-background text-foreground min-h-dvh w-full overflow-x-hidden flex`}
       >
         <AuthProvider>
           <AppShell>{children}</AppShell>

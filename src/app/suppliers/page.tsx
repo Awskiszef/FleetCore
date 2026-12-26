@@ -408,13 +408,13 @@ export default function SuppliersPage() {
                     });
                   }}
                   placeholder="np. 5261040567"
-                  className="bg-zinc-900 border-zinc-800"
+                  className="bg-zinc-900 border-zinc-800 flex-1 min-w-0"
                 />
                 <Button
                   type="button"
                   onClick={handleFetchNip}
                   disabled={isFetchingNip}
-                  className="bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-amber-500/30 whitespace-nowrap"
+                  className="bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-amber-500/30 whitespace-nowrap shrink-0"
                 >
                   {isFetchingNip ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -436,7 +436,7 @@ export default function SuppliersPage() {
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Osoba kontaktowa</Label>
                 <Input

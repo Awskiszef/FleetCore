@@ -223,7 +223,7 @@ export default function CustomerProfilePage() {
   }
 
   return (
-    <div className="flex flex-col gap-8 p-6 md:p-10 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+    <div className="flex flex-col gap-6 sm:gap-8 p-1 sm:p-2 md:p-4 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
       
       {/* Navigation */}
       <div>
@@ -364,7 +364,7 @@ export default function CustomerProfilePage() {
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="make" className="text-zinc-300">Marka <span className="text-red-500">*</span></Label>
                     <Input id="make" value={vehicleForm.make} onChange={e => setVehicleForm({...vehicleForm, make: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-cyan-500" />
@@ -380,7 +380,7 @@ export default function CustomerProfilePage() {
                     <select 
                       value={vehicleForm.registrationCountry}
                       onChange={e => setVehicleForm({...vehicleForm, registrationCountry: e.target.value})}
-                      className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-md px-2 focus-visible:ring-cyan-500 w-[80px]"
+                      className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-md px-2 focus-visible:ring-cyan-500 w-[76px] shrink-0"
                     >
                       <option value="PL">PL</option>
                       <option value="DE">DE</option>
@@ -393,14 +393,14 @@ export default function CustomerProfilePage() {
                       <option value="ES">ES</option>
                       <option value="OTHER">Inny</option>
                     </select>
-                    <Input id="licensePlate" value={vehicleForm.licensePlate} onChange={e => setVehicleForm({...vehicleForm, licensePlate: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-cyan-500 uppercase flex-1" />
+                    <Input id="licensePlate" value={vehicleForm.licensePlate} onChange={e => setVehicleForm({...vehicleForm, licensePlate: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-cyan-500 uppercase flex-1 min-w-0" />
                   </div>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="vin" className="text-zinc-300">Numer VIN (opcjonalnie)</Label>
                   <div className="flex gap-2">
-                    <Input id="vin" value={vehicleForm.vin} onChange={e => setVehicleForm({...vehicleForm, vin: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-cyan-500 uppercase" maxLength={17} />
-                    <Button type="button" onClick={handleDecodeVIN} disabled={isDecodingVIN} className="bg-zinc-800 hover:bg-zinc-700 text-cyan-400 border border-cyan-500/30 whitespace-nowrap">
+                    <Input id="vin" value={vehicleForm.vin} onChange={e => setVehicleForm({...vehicleForm, vin: e.target.value})} className="bg-zinc-900 border-zinc-800 focus-visible:ring-cyan-500 uppercase flex-1 min-w-0" maxLength={17} />
+                    <Button type="button" onClick={handleDecodeVIN} disabled={isDecodingVIN} className="bg-zinc-800 hover:bg-zinc-700 text-cyan-400 border border-cyan-500/30 whitespace-nowrap shrink-0">
                       {isDecodingVIN ? <RefreshCw className="h-4 w-4 animate-spin" /> : "Dekoduj VIN"}
                     </Button>
                   </div>

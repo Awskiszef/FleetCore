@@ -60,6 +60,12 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 body {
   background-color: var(--background);
   -webkit-font-smoothing: antialiased;

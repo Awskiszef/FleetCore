@@ -772,7 +772,7 @@ export default function RepairOrderProfilePage() {
   );
 
   return (
-    <div className="flex flex-col gap-8 p-6 md:p-10 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+    <div className="flex flex-col gap-6 sm:gap-8 p-1 sm:p-2 md:p-4 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
       {/* Navigation */}
       <div>
         <Link
@@ -786,12 +786,12 @@ export default function RepairOrderProfilePage() {
 
       {/* Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-5">
-          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-900 to-teal-900 border-2 border-emerald-500/50 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-500/20">
-            <Wrench className="h-8 w-8" />
+        <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+          <div className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-2xl bg-gradient-to-br from-emerald-900 to-teal-900 border-2 border-emerald-500/50 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-500/20">
+            <Wrench className="h-7 w-7 sm:h-8 sm:w-8" />
           </div>
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-600 flex items-center gap-4 flex-wrap">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-teal-600 flex items-center gap-3 sm:gap-4 flex-wrap">
               Zlecenie #{order.id.substring(0, 8).toUpperCase()}
               <span
                 className={`text-sm px-3 py-1 rounded-full border shadow-sm ${getStatusBadgeClass(order.status)}`}
@@ -1263,9 +1263,9 @@ export default function RepairOrderProfilePage() {
                     {order.vehicle.licensePlate}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-zinc-500">VIN:</span>
-                  <span className="font-mono text-zinc-400 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-zinc-500 shrink-0">VIN:</span>
+                  <span className="font-mono text-zinc-400 text-xs break-all text-right">
                     {order.vehicle.vin}
                   </span>
                 </div>
@@ -1356,7 +1356,7 @@ export default function RepairOrderProfilePage() {
               <h3 className="text-sm font-medium text-zinc-500 mb-1">
                 Rozliczenie finansowe (kwoty brutto)
               </h3>
-              <div className="grid grid-cols-2 gap-4 mt-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
                 <div>
                   <div className="text-xs text-zinc-500">Robocizna brutto</div>
                   <div className="text-lg text-zinc-300 font-medium">

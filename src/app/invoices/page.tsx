@@ -105,24 +105,24 @@ export default function InvoicesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-8 p-6 md:p-10 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+    <div className="flex flex-col gap-6 sm:gap-8 p-1 sm:p-2 md:p-4 max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-600 flex items-center gap-3">
-            <Receipt className="w-10 h-10 text-indigo-500" />
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-600 flex items-center gap-3">
+            <Receipt className="w-8 h-8 sm:w-10 sm:h-10 text-indigo-500 shrink-0" />
             Faktury
           </h1>
-          <p className="text-zinc-400 mt-2 text-lg">Przeglądaj faktury wystawione bezpośrednio przez warsztat (integracja inFakt).</p>
+          <p className="text-zinc-400 mt-2 text-base sm:text-lg">Przeglądaj faktury wystawione bezpośrednio przez warsztat (integracja inFakt).</p>
         </div>
 
-        <div className="flex items-center gap-4 bg-zinc-900/80 border border-zinc-800 rounded-full p-1.5 shadow-inner">
-          <Button variant="ghost" size="icon" onClick={handlePrevMonth} className="rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800">
+        <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-4 w-full sm:w-auto bg-zinc-900/80 border border-zinc-800 rounded-full p-1.5 shadow-inner">
+          <Button variant="ghost" size="icon" onClick={handlePrevMonth} className="rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 shrink-0">
             <ChevronLeft className="h-5 w-5" />
           </Button>
-          <span className="font-bold text-zinc-100 min-w-[140px] text-center">
+          <span className="font-bold text-zinc-100 min-w-0 flex-1 sm:flex-none sm:min-w-[140px] text-center">
             {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
           </span>
-          <Button variant="ghost" size="icon" onClick={handleNextMonth} className="rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800">
+          <Button variant="ghost" size="icon" onClick={handleNextMonth} className="rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 shrink-0">
             <ChevronRight className="h-5 w-5" />
           </Button>
         </div>

@@ -139,8 +139,8 @@ export default function FleetPage() {
   };
 
   return (
-    <div className="flex-1 overflow-auto p-8 relative z-10">
-      <div className="max-w-6xl mx-auto space-y-8">
+    <div className="p-1 sm:p-2 md:p-4 relative z-10">
+      <div className="max-w-6xl mx-auto space-y-6 sm:space-y-8">
         
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -185,7 +185,7 @@ export default function FleetPage() {
                         variant="ghost" 
                         size="icon" 
                         onClick={(e) => handleDeleteVehicle(e, v.id)}
-                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-red-400 hover:bg-red-500/10 hover:text-red-300 z-10"
+                        className="absolute top-2 right-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-red-400 hover:bg-red-500/10 hover:text-red-300 z-10"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -238,7 +238,7 @@ export default function FleetPage() {
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label className="text-zinc-400">Marka</Label>
                 <Input 
@@ -256,7 +256,7 @@ export default function FleetPage() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label className="text-zinc-400">Nr Rejestracyjny</Label>
                 <Input 
